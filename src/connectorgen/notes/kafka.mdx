@@ -1,0 +1,10 @@
+:::note v0.21
+
+Kafka-to-Kafka mirror mode (the `mirror` destination setting, which preserves
+key, value, headers, partition and timestamp) and the Redpanda profile are part
+of the v0.21 release train. The connector is certified against
+acceptance-suite v2 in v0.21. `conduit migrate kafka-connect` does not turn
+mirror mode on: a MirrorMaker 2 migration keeps key, value and topic name, not
+partition, headers or timestamp.
+
+:::
