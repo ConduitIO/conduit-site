@@ -42,5 +42,7 @@ loopback only. Replace `pipelines/quickstart.yaml` with your own pipeline to go 
 - **Keep state on durable storage.** Pipeline positions live in Conduit's database. On an ephemeral filesystem a
   restart replays from the start of the source.
 - **Probe `/healthz` for liveness and `/readyz` for readiness.** See [health and readiness](/docs/using/other-features/health-and-readiness).
-- **Do not expose the API directly.** The HTTP and gRPC APIs have no authentication. Bind to loopback or put an
-  authenticating proxy in front.
+- **Do not expose the API directly.** The APIs listen on loopback by default, and Conduit refuses to start on any
+  other address unless an API token is set (`api.token`, `api.token-file` or `CONDUIT_API_TOKEN`; error
+  `api.token_required`). A token is the minimum for a network bind. Prefer to keep the API on loopback or behind an
+  authenticating proxy as well. See [API hardening](https://github.com/ConduitIO/conduit/blob/v0.22.2/docs/operations/api-hardening.md).
