@@ -41,9 +41,15 @@ db:
 
 Conduit acknowledges a record upstream (a Postgres replication slot advances, a
 Kafka offset is committed) only after the position it covers is committed to
-this store. Since **Conduit v0.22.1** that commit is on stable storage when it
-returns, so a power cut, kernel panic or hypervisor reset cannot lose a position
-Conduit has already acknowledged.
+this store. Since **Conduit v0.22.1**, BadgerDB and SQLite sync each commit to
+disk before it returns, and Conduit refuses a PostgreSQL store that would not, so
+that a power cut, kernel panic or hypervisor reset does not lose a position Conduit
+has already acknowledged.
+
+Power-loss durability is **verified on Linux with ext4 only**, with a simulated
+power cut. On macOS, BadgerDB issues `F_FULLFSYNC` after every commit, but no
+power-loss test covers macOS or other filesystems. See
+[what is verified](https://github.com/ConduitIO/conduit/blob/main/docs/design-documents/20261202-durable-state-commits.md).
 
 | Store | What makes a commit durable |
 | --- | --- |
@@ -69,7 +75,7 @@ config path and a suggestion, also with `--json`.
 | Code | When | Config path | Fix |
 | --- | --- | --- | --- |
 | `store.durability_unsupported` | BadgerDB on a macOS volume without `F_FULLFSYNC`, such as an SMB share or some FUSE mounts | `db.badger.path` | Move the data directory to a local volume (with Conduit stopped) and point `db.badger.path` at it. |
-| `store.not_durable` | A PostgreSQL store whose server reports `fsync=off` or `synchronous_commit=off` | `db.postgres.connection-string` | Set `fsync = on`, and `synchronous_commit` to `on`, `local`, `remote_write` or `remote_apply`. Remove any `ALTER ROLE ... SET` or `ALTER DATABASE ... SET` override. |
+| `store.not_durable` | A PostgreSQL store whose server reports `fsync` other than `on`, or a `synchronous_commit` other than `on`, `local`, `remote_write` or `remote_apply` (`off`, or any value Conduit does not recognize) | `db.postgres.connection-string` | Set `fsync = on`, and `synchronous_commit` to `on`, `local`, `remote_write` or `remote_apply`. Remove any `ALTER ROLE ... SET` or `ALTER DATABASE ... SET` override. |
 
 Conduit reads the PostgreSQL settings on a connection built from
 `db.postgres.connection-string`, so a role or database default is what it sees:
