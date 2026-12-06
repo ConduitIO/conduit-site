@@ -107,11 +107,9 @@ How to read it:
 - **File:** Connect's file arm had a 6.8% spread across rounds. The lowest
   per-round ratio was still 1.571, so the direction holds; the size carries that
   spread.
-- **Postgres destination: no ratio.** The measured ratio is 1.391, but it came
-  from Connect's rate falling from 17.7-18.8k to 11.0k net rows/s when Postgres
-  moved to fsyncing storage, while Conduit's fell about 10%. We have not
-  established why the JDBC sink lost so much more, so we do not publish the ratio
-  until we have. The Conduit rate is in the table; the comparison is not.
+- **Postgres destination: no ratio.** The rates are in the table, but we do not
+  publish a Conduit-to-Connect ratio for this destination. The results file marks
+  it "not for publication" until the Connect result is explained.
 - **S3:** MinIO ran on tmpfs, so S3 does not pay for durable storage.
 - **One instance, one day, one table, 3 rounds.** The loader's ceiling was 2.3x
   the fastest arm: this clears the harness's 5% admissibility rule but is under
