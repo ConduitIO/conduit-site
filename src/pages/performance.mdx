@@ -68,7 +68,11 @@ default engine.
 
 ### Fixed load, 20,000 ops/s
 
-Arch-v2 preview, every Conduit arm with its own A/A twin:
+Arch-v2 preview, every Conduit arm with its own A/A twin. Measured on Conduit
+`main` at `9e6be91` (v0.21.0-nightly) on 2026-10-20/21; results in
+[`results-arch-v2.md`](https://github.com/ConduitIO/conduit/blob/main/benchi/v021-cdc-parity/results-arch-v2.md),
+data in `results-aws/arch-v2-shipped-defaults`. This is an older build: we will
+re-run it at the v0.23 cut.
 
 | destination | unit | Conduit | Connect | Conduit / Connect |
 | --- | --- | --- | --- | --- |
