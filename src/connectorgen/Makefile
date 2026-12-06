@@ -1,4 +1,4 @@
-CONN_LIST_DIR=../../docs/1-using/5-connectors/7-list/
+CONN_LIST_DIR=../../docs/1-using/5-connectors/10-list/
 
 .PHONY: clean-pages
 clean-pages:
