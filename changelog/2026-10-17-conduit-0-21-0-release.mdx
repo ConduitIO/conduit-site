@@ -72,10 +72,10 @@ Start with the [migration guide](/docs/using/guides/migrate-kafka-connect), or r
 
 Earlier versions of this post listed the following. They are not in v0.21.0, v0.21.1 or v0.21.2.
 
-- **Offset import and "no re-snapshot for Postgres".** `migrate` does not read Debezium offsets. Planned for v0.22.
-- **Migration rules for Debezium MySQL, JDBC source and sink, and Elasticsearch/OpenSearch.** Planned for v0.22.
+- **Offset import and "no re-snapshot for Postgres".** `migrate` does not read Debezium offsets. Planned for v0.22 when this was written; moved to v0.23.
+- **Migration rules for Debezium MySQL, JDBC source and sink, and Elasticsearch/OpenSearch.** Planned for v0.22 when this was written; moved to v0.23.
 - **Debezium-compatible output for Postgres, "verified against real Debezium".** Not usable. The `debezium.encode` processor (JSON converter only) and the Debezium golden captures are in the repository, but the processor is not registered as a built-in, the Postgres source has no Debezium output mode, and the Kafka destination cannot write its messages. Not scheduled.
-- **"Every connector `migrate` emits is certified" as a statement about Debezium MySQL, JDBC and Elasticsearch.** `migrate` does not emit them yet. Planned for v0.22 with their rules.
+- **"Every connector `migrate` emits is certified" as a statement about Debezium MySQL, JDBC and Elasticsearch.** `migrate` does not emit them yet. Planned for v0.22 with their rules when this was written; moved to v0.23.
 - **OpenSearch certification.** No evidence it was tested. Not scheduled.
 - **Kafka→Kafka partition, header and topic preservation through `migrate`.** The connector can do it; `migrate` does not enable it. Not scheduled.
 - **S3 sink format and partitioning parity through `migrate`.** The connector has the options; `migrate` does not use them. Not scheduled.

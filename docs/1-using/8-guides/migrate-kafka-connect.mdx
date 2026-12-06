@@ -44,7 +44,7 @@ binary:
 Debezium MySQL, the JDBC source/sink, and the Elasticsearch/OpenSearch sink are
 not yet covered: their connector classes are reported `unsupported`, with every
 key listed and no pipeline written. Each family gains coverage as its rule file
-lands. Rules for those classes are planned for v0.22.
+lands. Rules for those classes are planned for v0.23.
 
 Three limits apply to the classes that are covered:
 
@@ -127,11 +127,11 @@ writes nothing and exits the same way.
 
 ## Not yet in this release
 
-The rest of the migration surface lands in later releases: `conduit kc lint`
+The rest of the migration surface is not in any release yet: `conduit kc lint`
 (lint Kafka Connect configs) and `conduit kc diff` (diff connector-config
-versions), plus the cutover and offset-import flags (`--import-offset`,
-`--cutover`, `--from-rest`, `--registry-url`, `--slot-strategy`). Offset import
-— resuming a migrated Postgres pipeline from Debezium's offsets without a
-re-snapshot — is planned for v0.22. Until then every migration re-snapshots.
+versions), planned for v0.23, and offset import — resuming a migrated Postgres
+pipeline from Debezium's offsets without a re-snapshot — also planned for v0.23.
+Until then every migration re-snapshots. Cutover automation is planned, with no
+release scheduled.
 
 ![scarf pixel conduit-site-docs-using-guides](https://static.scarf.sh/a.png?x-pxid=53743422-c614-4e45-acaa-f1f9f604321e)
