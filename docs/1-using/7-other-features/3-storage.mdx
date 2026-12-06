@@ -37,4 +37,79 @@ db:
     connection-string: postgresql://localhost:5432/conduitdb
 ```
 
+## Durable commits
+
+Conduit acknowledges a record upstream (a Postgres replication slot advances, a
+Kafka offset is committed) only after the position it covers is committed to
+this store. Since **Conduit v0.22.1** that commit is on stable storage when it
+returns, so a power cut, kernel panic or hypervisor reset cannot lose a position
+Conduit has already acknowledged.
+
+| Store | What makes a commit durable |
+| --- | --- |
+| BadgerDB | Synced writes. On macOS, an `F_FULLFSYNC` after every commit, because a plain sync there does not flush the drive's write cache. |
+| SQLite | WAL with `synchronous=FULL` (and `fullfsync` on macOS). |
+| PostgreSQL | The server's own settings. Conduit checks `fsync` and `synchronous_commit` at startup. |
+| In memory | Nothing is durable; use it for development only. |
+
+Conduit logs the store's durability on every start, for example
+`state store commits are durable (badger: sync_writes=true)`.
+
+The cost is one fsync per state flush. A flush covers many records, so the cost
+grows with the flush rate, not the record rate. The measurements behind this
+are in the
+[design document](https://github.com/ConduitIO/conduit/blob/main/docs/design-documents/20261202-durable-state-commits.md).
+
+### Startup refusals
+
+Conduit refuses to start, before any pipeline runs and before any position is
+written, when it cannot make commits durable. Both errors carry a code, the
+config path and a suggestion, also with `--json`.
+
+| Code | When | Config path | Fix |
+| --- | --- | --- | --- |
+| `store.durability_unsupported` | BadgerDB on a macOS volume without `F_FULLFSYNC`, such as an SMB share or some FUSE mounts | `db.badger.path` | Move the data directory to a local volume (with Conduit stopped) and point `db.badger.path` at it. |
+| `store.not_durable` | A PostgreSQL store whose server reports `fsync=off` or `synchronous_commit=off` | `db.postgres.connection-string` | Set `fsync = on`, and `synchronous_commit` to `on`, `local`, `remote_write` or `remote_apply`. Remove any `ALTER ROLE ... SET` or `ALTER DATABASE ... SET` override. |
+
+Conduit reads the PostgreSQL settings on a connection built from
+`db.postgres.connection-string`, so a role or database default is what it sees:
+
+```sql
+SELECT current_setting('fsync'), current_setting('synchronous_commit');
+SELECT setdatabase::regdatabase, setrole::regrole, setconfig FROM pg_db_role_setting;
+```
+
+There is no Conduit setting that bypasses the PostgreSQL check.
+
+### `db.allowUnsyncedCommits`
+
+For BadgerDB and SQLite only, `db.allowUnsyncedCommits: true` (flag
+`--db.allowUnsyncedCommits`, environment variable
+`CONDUIT_DB_ALLOWUNSYNCEDCOMMITS`) turns synced commits off, as before v0.22.1.
+It is off by default.
+
+:::danger
+
+With this setting a commit survives a process crash but **not** a power loss,
+kernel panic or hypervisor reset. After one, Conduit can restart from a position
+older than the one it already acknowledged upstream. A source that cannot replay
+below its acknowledged point (PostgreSQL logical replication, Kafka past its
+retention) then loses the records in between. Conduit logs an `UNSAFE` warning
+on every start while it is set. Do not use it for production data.
+
+:::
+
+It has no effect with `db.type: postgres`; Conduit logs a warning if it is set.
+
+### Storage that does not flush when asked
+
+Conduit cannot detect a disk, hypervisor or filesystem that acknowledges a flush
+it has not done: a volatile write cache without a battery or capacitor,
+`nobarrier` mounts, some virtual disks and network block devices. On such storage
+no setting makes a commit durable. Use storage whose flush is honoured for a
+production state store.
+
+The runbook for both refusals is
+[durable-state-commits.md](https://github.com/ConduitIO/conduit/blob/main/docs/operations/durable-state-commits.md).
+
 ![scarf pixel conduit-site-docs-using-other-features](https://static.scarf.sh/a.png?x-pxid=8c8ff6d5-2756-41a3-b4ca-3ca2be381842)
