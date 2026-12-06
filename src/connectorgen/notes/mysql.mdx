@@ -1,0 +1,9 @@
+:::note v0.21
+
+MySQL CDC is in beta and is certified in v0.21 against acceptance-suite v2.
+`conduit migrate kafka-connect` has no rules for Debezium MySQL in a released
+version (the connector class is reported as unsupported); they are planned for
+v0.23. There is
+no offset import, so a MySQL migration re-snapshots.
+
+:::

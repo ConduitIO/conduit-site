@@ -1,0 +1,9 @@
+:::note v0.21
+
+The built-in Postgres connector is certified in v0.21 against acceptance-suite
+v2. `conduit migrate kafka-connect` does not read Debezium offsets, so a
+migrated Debezium Postgres pipeline starts with a fresh snapshot; offset import
+through `migrate` is planned for v0.23. A Debezium-compatible output mode for
+the Postgres source is not in any release yet.
+
+:::

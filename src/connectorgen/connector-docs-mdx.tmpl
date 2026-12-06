@@ -66,6 +66,8 @@ import Tooltip from '@mui/material/Tooltip';
   />
 </Box>
 
+{{ if .Notes }}{{ .Notes }}
+{{ end -}}
 ## Latest release
 {{ range $i, $release := .Releases }}
   {{- if $release.IsLatest }}

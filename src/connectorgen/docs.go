@@ -46,6 +46,26 @@ func NewCommandDocs(connectorsFile, specsFolder, outputFolder string) *CommandDo
 type data struct {
 	Repository
 	Specifications map[string]any
+	// Notes is hand-written MDX shown above "Latest release", read from
+	// notes/<connector name>.mdx. Empty when the connector has no notes file.
+	// Pages are regenerated from scratch (clean-pages deletes every file), so
+	// hand-written content must live in notes/, never in the generated pages.
+	Notes string
+}
+
+// notesDir holds hand-written per-connector notes, one <name>.mdx per connector.
+const notesDir = "./notes"
+
+// loadNotes returns the hand-written notes for a connector, or "" if none.
+func loadNotes(connectorName string) (string, error) {
+	b, err := os.ReadFile(filepath.Join(notesDir, connectorName+".mdx"))
+	if os.IsNotExist(err) {
+		return "", nil
+	}
+	if err != nil {
+		return "", fmt.Errorf("could not read notes for %s: %w", connectorName, err)
+	}
+	return strings.TrimSpace(string(b)) + "\n", nil
 }
 
 func (cmd *CommandDocs) Execute(ctx context.Context) error {
@@ -169,6 +189,11 @@ func (cmd *CommandDocs) generateDocPage(
 	}
 	defer f.Close()
 
+	notes, err := loadNotes(connectorName)
+	if err != nil {
+		return err
+	}
+
 	fmt.Printf("  💾 Writing %s ...\n", path)
 	// Generate into a buffer so we can rewrite legacy conduit.io links (sourced
 	// from upstream connector READMEs) to the current site domain before writing.
@@ -177,6 +202,7 @@ func (cmd *CommandDocs) generateDocPage(
 		Data: data{
 			Repository:     repo,
 			Specifications: specifications,
+			Notes:          notes,
 		},
 		ReadmePath: "./connector-docs-mdx.tmpl",
 		Out:        &buf,

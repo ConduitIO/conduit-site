@@ -25,6 +25,15 @@ way:
 GITHUB_TOKEN=$(gh auth token) make generate 
 ```
 
+# Hand-written notes
+
+`make generate` deletes every page in the connector list directory and writes
+them again, so never edit a generated page. To add hand-written content to a
+connector's page, put MDX in `notes/<connector name>.mdx` (the name in the
+connector's `connector.yaml`, for example `notes/postgres.mdx`). It is rendered
+above "Latest release". The notes are not versioned with the connector, so
+review them when the connector's behaviour changes.
+
 # Future work
 
 * Automatically approve the PR (if the changes are safe)
