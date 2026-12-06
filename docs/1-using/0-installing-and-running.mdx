@@ -92,12 +92,12 @@ First, download
 the [latest Conduit release](https://github.com/ConduitIO/conduit/releases/latest)
 for your platform.
 
-Let's say you downloaded `conduit_0.20.0_Windows_x86_64.zip`.
+Let's say you downloaded `conduit_0.22.0_Windows_x86_64.zip`.
 
 ### Unzip the archive
 
 ```shell
-tar -xf conduit_0.20.0_Windows_x86_64.zip
+tar -xf conduit_0.22.0_Windows_x86_64.zip
 ```
 
 ### Run
@@ -124,17 +124,35 @@ docker pull conduit.docker.scarf.sh/conduitio/conduit
 Then, you can run Conduit by running:
 
 ```shell
-docker run -it -p 8080:8080 conduit.docker.scarf.sh/conduitio/conduit
+docker run -it \
+  -e CONDUIT_API_TOKEN="$(openssl rand -hex 32)" \
+  -p 127.0.0.1:8080:8080 -p 127.0.0.1:8084:8084 \
+  conduit.docker.scarf.sh/conduitio/conduit
 ```
 
-The command aboves runs Conduit with no pipelines. To run Conduit with a custom
-pipeline file you can mount it as a volume into the container:
+The command above runs Conduit with no pipelines. Inside the container Conduit
+listens on all interfaces (`0.0.0.0`), and Conduit refuses to start on a
+non-loopback address without an API token, so the command sets one with
+`CONDUIT_API_TOKEN`. Without it the container exits with `api.token_required`.
+The ports are published on the host's loopback only. Every API request must then
+send `Authorization: Bearer <token>`; use a fixed token (or
+`CONDUIT_API_TOKEN_FILE` with a mounted file) if you need to call the API after
+starting. The web UI at `http://localhost:8080` is served without the token, but
+its API calls need it.
+
+To run Conduit with a custom pipeline file you can mount it as a volume into the
+container:
 
 ```shell
-docker run -it -p 8080:8080 \
+docker run -it \
+  -e CONDUIT_API_TOKEN="$(openssl rand -hex 32)" \
+  -p 127.0.0.1:8080:8080 -p 127.0.0.1:8084:8084 \
   -v /path/to/pipeline.yaml:/app/pipelines/pipeline.yaml \
   conduit.docker.scarf.sh/conduitio/conduit
 ```
+
+For a deployable setup with a persistent state volume, see the Docker Compose
+quickstart in [Deploying Conduit](/docs/using/deploying).
 
 :::tip
 If you're using Docker, check
@@ -151,7 +169,7 @@ Building Conduit v0.20.0 or later from source requires Go 1.26 or newer. The Go 
 1. Start by downloading the source code from the latest stable release on the Conduit [Releases Page](https://github.com/ConduitIO/conduit/releases/latest). Alternatively, you can run this command to automatically download the latest stable source to your current directory:
 
 ```shell
-$ TAG=v0.20.0; curl -o conduit.tar.gz -L https://github.com/ConduitIO/conduit/archive/refs/tags/$TAG.tar.gz
+$ TAG=v0.22.0; curl -o conduit.tar.gz -L https://github.com/ConduitIO/conduit/archive/refs/tags/$TAG.tar.gz
 ```
 
 A file called `conduit.tar.gz` will be in your current directory. The next step is to expand the source:
@@ -165,7 +183,7 @@ name might be different between releases since it's tied to the latest git sha
 for the commit.
 
 ```shell
-$ cd conduit-0.20.0
+$ cd conduit-0.22.0
 ```
 
 Now build the project:
@@ -195,7 +213,7 @@ on port 8080:
  `::::::::          ::::::::‘
       `::::        ::::‘
        `:::::....:::::‘
-         `::::::::::‘        Conduit v0.20.0 linux/amd64
+         `::::::::::‘        Conduit v0.22.0 linux/amd64
              ‘‘‘‘
 2025-01-10T09:40:07+00:00 INF All 0 tables opened in 0s component=badger.DB
 2025-01-10T09:40:07+00:00 INF Discard stats nextEmptySlot: 0 component=badger.DB

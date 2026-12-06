@@ -6,6 +6,59 @@ title: 'Roadmap'
 
 Conduit works in the open and we're always looking for feedback from the community. Our roadmap is publicly available at GitHub [on this project](https://github.com/orgs/ConduitIO/projects/3/views/9).
 
+## Where things stand
+
+The latest release is v0.22.2. v0.23 is in progress on `main` and is not
+released. The full plan is in
+[`ROADMAP.md`](https://github.com/ConduitIO/conduit/blob/main/ROADMAP.md) in the
+Conduit repository.
+
+The Kafka Connect migration story is still partial. `conduit migrate
+kafka-connect` ships with rules for Debezium Postgres, the S3 sink and
+MirrorMaker 2. Rules for the other connector classes and offset import are not in
+any release yet, so **no migrated pipeline resumes from imported offsets: every
+migration re-snapshots.**
+
+Planned for v0.23 (the scope is re-planned as v0.22 ships, and an item that
+misses moves to the next release):
+
+- [ ] `migrate` rules for Debezium MySQL, JDBC source/sink and the
+      Elasticsearch sink
+- [ ] Debezium offset import for Postgres, so a migrated Postgres pipeline
+      resumes without a re-snapshot
+- [ ] `conduit kc lint` and `conduit kc diff`
+- [ ] Debezium-compatible output for Postgres
+- [ ] The processor batch API and the `stateless` declaration
+- [ ] Kafka-to-Kafka partition, header and timestamp preservation through
+      `migrate`
+- [ ] Python connector SDK GA and a published Python distribution (the SDK is
+      pre-alpha)
+
+Engine schedule:
+
+- [ ] arch-v2 becomes the default engine in v0.24. Until then it is a preview
+      engine, enabled with `--preview.pipeline-arch-v2`
+- [ ] The classic engine is removed in v0.25, and the preview flag in v0.26
+
+Not yet scheduled on this page: OpenSearch certification, and S3 sink format
+parity through `migrate`.
+
+Shipped in v0.21:
+
+- [x] `conduit migrate kafka-connect` — translates Kafka Connect connector
+      configs into Conduit pipelines plus a compatibility report. Rules for
+      Debezium Postgres, the S3 sink and MirrorMaker 2; other connector classes
+      are reported as unsupported
+- [x] Certified connectors: Postgres CDC, MySQL CDC (beta), Elasticsearch, Kafka
+      and S3. `migrate` emits only the Postgres, Kafka and S3 connectors
+- [x] Protocol v3 with lossless structured values
+- [x] Protobuf decode for Confluent Schema Registry
+- [x] Secrets at rest — `${VAR}` references are stored as references and
+      resolved at provision time
+- [x] Public connector quality tiers in the registry index
+- [x] The benchi regression gate, live in CI
+- [x] Acceptance suite v2
+
 ### Need a connector
 
 If you need support for a particular data store that doesn't exist on the Connector list, check out the list of

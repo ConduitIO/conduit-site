@@ -1,0 +1,190 @@
+---
+title: Performance
+description: Conduit vs Kafka Connect + Debezium — a reproducible CDC throughput comparison, with the methodology and caveats stated up front.
+---
+
+# Performance
+
+Two measured facts, and one thing we do not claim.
+
+- **At a fixed 20,000 ops/s, Conduit and Kafka Connect + Debezium both sustain
+  the load** on all four destinations. That is not a capacity claim: 20,000
+  ops/s is far below what either system can do.
+- **At capacity the picture is not parity.** In the latest qualified run
+  (pass O, 2026-12-03) Conduit is ahead of Connect on the file and S3
+  destinations, **behind it on Kafka (0.975)**, and we publish no
+  Postgres-destination ratio because we cannot yet explain Connect's result.
+- Everything here was measured on the **preview** pipeline engine,
+  architecture v2 (`--preview.pipeline-arch-v2`). It is not the default
+  engine. The default flips in v0.24 (see the [roadmap](/docs/future/roadmap)).
+  Pipelines on the default engine will not see these numbers.
+
+Every number on this page comes from a committed, re-runnable benchmark in
+[`benchi/v021-cdc-parity`](https://github.com/ConduitIO/conduit/tree/main/benchi/v021-cdc-parity) and is cited to its results file. If a number
+cannot be traced to a committed result, it is not on this page. Earlier
+versions of this page carried rows that the repository has since withdrawn;
+they are removed, and the reasons are stated in
+[`results-arch-v2.md`](https://github.com/ConduitIO/conduit/blob/main/benchi/v021-cdc-parity/results-arch-v2.md).
+
+## Methodology
+
+**Workload.** One Postgres table (`id bigint PRIMARY KEY`, `payload text`)
+receiving 70% INSERT, 20% UPDATE, 10% DELETE from a committed loader. Each system
+captures the same logical-replication stream and delivers it to a destination
+whose accumulated count is the measured quantity.
+
+**Measurement.** The metric is **ground truth**, not engine instrumentation: the
+sink's own count (`wc -l` on the file sink, `SELECT count(*)` on the Postgres
+destination, MinIO object lines, Kafka end offsets). We report medians with
+min-max after a discarded warmup round, never a best run.
+
+**Noise floor.** Every Conduit arm has an A/A twin (the same image and pipeline
+run against itself), interleaved with the A/B arms in rotated order. A
+Conduit-vs-Connect difference inside the A/A spread is noise.
+
+**The ceiling rule.** A capacity number is only admissible if the load generator
+itself was not the limit. Each capacity run measures the loader's own ceiling in
+the same session, and an arm counts only if it stays well below it. This rule is
+why the 40,000 ops/s rows were withdrawn (below).
+
+### The two runs on this page
+
+| | Fixed load, 20,000 ops/s | Capacity, pass O |
+| --- | --- | --- |
+| Question | Does each system sustain the offered load? | How much can each system deliver? |
+| Date | 2026-10-20/21 | 2026-12-03 |
+| Instance | AWS `c6i.2xlarge` | AWS `c6i.8xlarge`, gp3 at 1192 MiB/s, Postgres 17.12 on EBS |
+| Loader | 1 writer, 20,000 ops/s | 8 writers, 175,000 ops/s offered; measured ceiling 360,924 ops/s |
+| Rounds | 5 | 3 |
+| Conduit | `main` at `9e6be91` (v0.21.0-nightly), arch-v2 preview, kafka v0.14.2, s3 v0.11.1, postgres v0.17.2 | harness `936a472c` (v0.23.0-nightly), arch-v2 preview, postgres v0.24.1, file v0.13.0, kafka v0.18.0, s3 v0.13.0 |
+| Connect side | Kafka Connect 4.0.0, Debezium Postgres 3.2.4 | same |
+| Results | [`results-arch-v2.md`](https://github.com/ConduitIO/conduit/blob/main/benchi/v021-cdc-parity/results-arch-v2.md), data in `results-aws/arch-v2-shipped-defaults` | [`results-arch-v2-capacity.md`](https://github.com/ConduitIO/conduit/blob/main/benchi/v021-cdc-parity/results-arch-v2-capacity.md) "Pass O", data in `results-aws/20261203T010311-passO-v2-defaults-pg0241-pgebs-ckpt` |
+
+Both runs use the shipped connector and engine settings except for the engine
+flag, which turns on the preview engine. Neither is a statement about the
+default engine.
+
+## Results
+
+### Fixed load, 20,000 ops/s
+
+Arch-v2 preview, every Conduit arm with its own A/A twin:
+
+| destination | unit | Conduit | Connect | Conduit / Connect |
+| --- | --- | --- | --- | --- |
+| file | events/s | 19,780 | 19,811 | 0.998 |
+| Postgres | net rows/s | 11,835 | 11,845 | 0.999 |
+| S3 | events/s | 17,646 | 17,591 | 1.003 |
+| Kafka | events/s | 19,769 | 19,798 | 0.998 |
+
+This means "both systems sustain the offered load": file, Postgres and Kafka lag
+stay flat for both. It does not mean the two are equally fast. At 20,000 ops/s
+neither system is the limiter, and the capacity run below found them far apart.
+Both S3 arms saturate near 17.6k events/s at this load, and S3's A/A floor is
+the noisiest (1.0% median, 3.4% max), so its +0.3% is not a difference.
+
+At the same delivered rate Conduit used less CPU, as a share of one core: file
+(57% vs 97%), Postgres (58% vs 110%) and S3 (66% vs 130%), and about the same
+on Kafka (61% vs 54%), with Conduit's Avro work included.
+
+### Capacity, pass O (2026-12-03)
+
+Arch-v2 preview, 3 rounds, loader ceiling 360,924 ops/s. Rates are the median
+delivered rate with min-max; every arm was admissible under the ceiling rule.
+
+| destination | Conduit /s | Connect /s | Conduit / Connect | A/A floor, median / max |
+| --- | --- | --- | --- | --- |
+| file | 143,437 (142,796 - 143,566) | 86,425 (84,989 - 90,879) | 1.661 | 0.57% / 2.10% |
+| Kafka | 148,067 (147,801 - 152,070) | 155,287 (151,646 - 158,301) | **0.975** | 0.05% / 2.52% |
+| S3 | 60,295 (59,469 - 60,588) | 35,724 (35,162 - 36,119) | 1.677 | 0.43% / 1.20% |
+| Postgres | 15,285 (15,273 - 15,358) | 11,013 (10,866 - 11,042) | not published | 1.13% / 1.64% |
+
+How to read it:
+
+- **Kafka: Conduit is behind Connect.** Every Conduit Kafka round is below 1.0.
+  The gap (about 2.5%) is close to the A/A pair's maximum spread, so its size is
+  not firmly resolved, but its direction is.
+- **File:** Connect's file arm had a 6.8% spread across rounds. The lowest
+  per-round ratio was still 1.571, so the direction holds; the size carries that
+  spread.
+- **Postgres destination: no ratio.** The rates are in the table, but we do not
+  publish a Conduit-to-Connect ratio for this destination. The results file marks
+  it "not for publication" until the Connect result is explained.
+- **S3:** MinIO ran on tmpfs, so S3 does not pay for durable storage.
+- **One instance, one day, one table, 3 rounds.** The loader's ceiling was 2.3x
+  the fastest arm: this clears the harness's 5% admissibility rule but is under
+  its 3x target.
+
+### What was withdrawn
+
+An earlier version of this page showed a 40,000 ops/s saturation phase
+(file 39,096 and Kafka 39,096 events/s, "parity everywhere"). Those rows were
+**withdrawn**: both systems topped out at the single-connection loader's own
+ceiling (about 39.1k ops/s), so the phase measured the load generator, not
+either system. The repository's capacity runs replace them, and the first of
+those (2026-11-28) was itself superseded by pass O because Postgres ran on tmpfs
+and the disk was capped at 125 MiB/s. We have also dropped the 40,000 ops/s
+Postgres-destination figures from this page, since they were measured on the
+same superseded setup. They remain in
+[`results-arch-v2.md`](https://github.com/ConduitIO/conduit/blob/main/benchi/v021-cdc-parity/results-arch-v2.md) with their caveats.
+
+## Non-equivalences we disclose
+
+A fair comparison is not an identical one, and hiding the differences is how
+benchmarks lose trust. These are the places the arms differ, and why:
+
+- **Kafka hop.** The Connect arms (Debezium) write through a Kafka broker; Conduit
+  reads the source directly. This is inherent to Kafka Connect's architecture, not
+  a handicap we added — but it means the Connect arms carry a broker round-trip
+  Conduit's do not.
+- **Debezium envelope.** The Connect arms use Debezium's `unwrap` transform to
+  flatten the record envelope, and the JDBC sink requires `schemas.enable=true`,
+  which adds a per-message schema — both are Debezium's documented defaults, not
+  Conduit choices.
+- **Avro asymmetry.** Conduit encodes Avro and registers schemas at its defaults;
+  Debezium sends schemaless JSON. This costs Conduit work Connect does not do, so
+  it favours Connect.
+- **Resources are not normalized.** Each system gets the machine with its own
+  defaults (JVM heap for Connect, GOMAXPROCS for Conduit). We did not tune either
+  side; we ran both out of the box.
+- **Sinks differ in object/row layout.** Conduit's S3 sink writes one JSON line per
+  event under flat `<timestamp>.json` keys; the Confluent S3 sink uses its own
+  partitioner and bare-value lines. We count lines, so the comparison is
+  record-for-record, but a reader that depends on exact object keys would notice.
+
+The full per-arm equivalence table is in the
+[benchmark README](https://github.com/ConduitIO/conduit/tree/main/benchi/v021-cdc-parity).
+
+## Reproduce it
+
+```bash
+git clone https://github.com/ConduitIO/conduit
+cd conduit/benchi/v021-cdc-parity
+git checkout 936a472c     # the harness commit pass O ran
+# qualification first: measure the loader's own ceiling, then the arms, same writer count
+LOADER_WRITERS=8 LOADER_RATE=175000 CONDUIT_ENGINE=v2 CONDUIT_REF=936a472c \
+  SSH_KEY=/path/outside/repo.pem ./run-aws.sh 3 loader-ceiling \
+  conduit conduit-aa connect conduit-pg conduit-pg-aa connect-pg \
+  conduit-s3 conduit-s3-aa connect-s3 conduit-kafka conduit-kafka-aa connect-kafka
+python3 -I scripts/summarize.py results-aws/<run dir>
+```
+
+`run-aws.sh` provisions the instance; see the harness
+[README](https://github.com/ConduitIO/conduit/tree/main/benchi/v021-cdc-parity/README.md) for the environment variables and `run.sh` for a local
+run. Results land in `results-aws/<run>/runs.csv` as per-round ground-truth
+deltas, and `summarize.py` computes the medians, the A/A spread and the
+admissibility verdict from those, not from any Conduit metric. The committed
+pass O run is
+[`results-aws/20261203T010311-passO-v2-defaults-pg0241-pgebs-ckpt`](https://github.com/ConduitIO/conduit/blob/main/benchi/v021-cdc-parity/results-aws/20261203T010311-passO-v2-defaults-pg0241-pgebs-ckpt),
+with a `NOTES.md` stating its status.
+
+## What these numbers do not say
+
+- They are measured on the **preview** engine. They say nothing about the
+  default engine, which is slower on some destinations, and nothing about when
+  you will see the preview engine's numbers by default (v0.24).
+- There is no single "Conduit is N times faster." Depending on the destination,
+  Conduit is ahead (file, S3), behind (Kafka) or unresolved (Postgres).
+- One table, one workload, one cloud instance type, 3 to 5 rounds. A different
+  schema, payload size or hardware will move the ratios.
+- We do not claim Conduit replaces every system or wins every workload.
