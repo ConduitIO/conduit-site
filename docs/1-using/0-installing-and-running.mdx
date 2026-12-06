@@ -124,17 +124,35 @@ docker pull conduit.docker.scarf.sh/conduitio/conduit
 Then, you can run Conduit by running:
 
 ```shell
-docker run -it -p 8080:8080 conduit.docker.scarf.sh/conduitio/conduit
+docker run -it \
+  -e CONDUIT_API_TOKEN="$(openssl rand -hex 32)" \
+  -p 127.0.0.1:8080:8080 -p 127.0.0.1:8084:8084 \
+  conduit.docker.scarf.sh/conduitio/conduit
 ```
 
-The command aboves runs Conduit with no pipelines. To run Conduit with a custom
-pipeline file you can mount it as a volume into the container:
+The command above runs Conduit with no pipelines. Inside the container Conduit
+listens on all interfaces (`0.0.0.0`), and Conduit refuses to start on a
+non-loopback address without an API token, so the command sets one with
+`CONDUIT_API_TOKEN`. Without it the container exits with `api.token_required`.
+The ports are published on the host's loopback only. Every API request must then
+send `Authorization: Bearer <token>`; use a fixed token (or
+`CONDUIT_API_TOKEN_FILE` with a mounted file) if you need to call the API after
+starting. The web UI at `http://localhost:8080` is served without the token, but
+its API calls need it.
+
+To run Conduit with a custom pipeline file you can mount it as a volume into the
+container:
 
 ```shell
-docker run -it -p 8080:8080 \
+docker run -it \
+  -e CONDUIT_API_TOKEN="$(openssl rand -hex 32)" \
+  -p 127.0.0.1:8080:8080 -p 127.0.0.1:8084:8084 \
   -v /path/to/pipeline.yaml:/app/pipelines/pipeline.yaml \
   conduit.docker.scarf.sh/conduitio/conduit
 ```
+
+For a deployable setup with a persistent state volume, see the Docker Compose
+quickstart in [Deploying Conduit](/docs/using/deploying).
 
 :::tip
 If you're using Docker, check
