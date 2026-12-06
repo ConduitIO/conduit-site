@@ -8,33 +8,47 @@ Conduit works in the open and we're always looking for feedback from the communi
 
 ## Where things stand
 
-The latest release is v0.22.2. v0.23 is in progress on `main` and is not
-released. The full plan is in
+The latest release is v0.23.0. The full plan is in
 [`ROADMAP.md`](https://github.com/ConduitIO/conduit/blob/main/ROADMAP.md) in the
 Conduit repository.
 
 The Kafka Connect migration story is still partial. `conduit migrate
-kafka-connect` ships with rules for Debezium Postgres, the S3 sink and
-MirrorMaker 2. Rules for the other connector classes and offset import are not in
-any release yet, so **no migrated pipeline resumes from imported offsets: every
-migration re-snapshots.**
+kafka-connect` has rules for Debezium Postgres and MySQL, the Confluent JDBC
+source and sink, the Confluent Elasticsearch sink, the S3 sink and MirrorMaker 2,
+and it translates the transforms it can reproduce exactly. Offset import is
+reading and planning only (`--import-offset --dry-run`), so **no migrated
+pipeline resumes from imported offsets: every migration still re-snapshots.**
 
-Planned for v0.23 (the scope is re-planned as v0.22 ships, and an item that
-misses moves to the next release):
+Shipped in v0.23:
 
-- [ ] `migrate` rules for Debezium MySQL, JDBC source/sink and the
-      Elasticsearch sink
-- [ ] Debezium offset import for Postgres, so a migrated Postgres pipeline
-      resumes without a re-snapshot
-- [ ] `conduit kc lint` and `conduit kc diff`
-- [ ] Debezium-compatible output for Postgres
+- [x] `migrate` rules for Debezium MySQL, the JDBC source and sink, and the
+      Elasticsearch sink (the Aiven OpenSearch sink has no rules); transform
+      (SMT) translation; Kafka-to-Kafka partition,
+      header and timestamp preservation. See
+      [Migrating from Kafka Connect](/docs/using/guides/migrate-kafka-connect)
+- [x] `conduit kc lint` and `conduit kc diff`. See
+      [Lint and diff Kafka Connect configs](/docs/using/guides/kafka-connect-lint-and-diff)
+- [x] Debezium-compatible output for Postgres, without the initial snapshot, the
+      transaction topic and heartbeats. See
+      [Debezium-compatible output](/docs/using/guides/debezium-compatible-output)
+- [x] A Kafka Connect REST API listener, so Kafka UI and the Terraform provider
+      work against Conduit. See
+      [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api)
+- [x] A bounded poison-record loop
+      (`pipelines.error-recovery.max-same-record-retries`), a bounded source ack
+      backlog, and a configurable shutdown budget (`shutdown.timeout`)
+- [x] A panicking processor fails the record instead of the process, and a
+      standalone processor's `Process` call has a time limit
+
+Planned and not in v0.23 (an item that misses a release moves to the next one):
+
+- [ ] Debezium offset import for Postgres that writes the position, so a
+      migrated Postgres pipeline resumes without a re-snapshot
 - [ ] The processor batch API and the `stateless` declaration
-- [ ] Kafka-to-Kafka partition, header and timestamp preservation through
-      `migrate`
 - [ ] Python connector SDK GA and a published Python distribution (the SDK is
       pre-alpha)
 
-Engine schedule:
+Engine schedule (see [the classic engine deprecation](/docs/using/other-features/classic-engine-deprecation)):
 
 - [ ] arch-v2 becomes the default engine in v0.24. Until then it is a preview
       engine, enabled with `--preview.pipeline-arch-v2`

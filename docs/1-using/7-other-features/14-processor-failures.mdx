@@ -1,0 +1,106 @@
+---
+title: 'Processor panics and teardown timeouts'
+sidebar_label: 'Processor panics'
+---
+
+A bug in a processor no longer ends the Conduit process. This page covers what
+Conduit does when a processor panics, and when a processor's `Teardown` never
+returns. The time limit on a standalone processor's `Process` call
+(`sdk.process.timeout`, error `processor.timeout`) is described in
+[How standalone processors work](/docs/developing/processors/how-it-works).
+
+## A processor panics: `processor.panic`
+
+Before v0.23, a panic in a built-in processor's `Process` ended the whole Conduit
+process, and every pipeline in it. On both engines Conduit now recovers the panic
+at the processor boundary and fails the pipeline instead.
+
+What happens, by phase:
+
+| Phase | Result |
+| --- | --- |
+| `process` | The records of that call are nacked with `processor.panic`, so the [dead-letter queue](/docs/using/other-features/dead-letter-queue) policy applies. The pipeline then stops `degraded`, because the processor's state is unknown and Conduit does not call it again. On arch-v2 a batch call cannot say which record panicked, so every record of the call is nacked. |
+| `open` | The pipeline does not start. No record was read. |
+| `teardown` | The panic becomes an error of that phase. |
+
+With the default dead-letter queue (window size 1, threshold 0) nothing is
+acknowledged and the records replay after a restart. The pipeline degrades at
+once on both engines instead of cycling through `recovering`, because
+`processor.panic` is on the engine's list of codes that degrade a pipeline
+rather than restart it (a restart would hit the same panic). With a
+dead-letter queue that accepts nacks, the records are written to it and
+acknowledged at the source.
+
+The status error and the log carry the code:
+
+```text
+processor "my-pipeline:enrich" panicked during process: runtime error: index out of range [3] with length 3
+```
+
+The log line is `processor panicked, recovered at the processor node boundary`
+with `processor_id`, `phase`, `panic` and `code`. The stack trace is in a debug
+line, `processor panic stack`: run Conduit with `--log.level=debug` and
+reproduce to get it.
+
+### What to do
+
+1. Find the processor from `processor_id` in the log line.
+2. If the dead-letter queue took the records, find the one that triggers the
+   panic. They keep their full content.
+3. Report the bug to the processor's maintainers with the processor
+   configuration and the failing record, or work around it: filter the record
+   out with a processor `condition`, change the configuration, or replace the
+   processor.
+4. Start the pipeline again. It gets a fresh processor. If the dead-letter queue
+   did not take the records, the same record is read again and the processor
+   panics again.
+
+No record is acknowledged without being processed.
+
+### What is not covered
+
+- A panic in a goroutine that the processor starts itself is not recovered. It
+  still ends the Conduit process, with every pipeline in it. A processor that
+  starts goroutines must recover in them.
+- Standalone (WASM) processors that panic or trap are handled differently: the
+  guest module stops and the pipeline gets `plugin not running` for the call.
+- A panic value that contains record content puts that content in the error and
+  the log. Processors should not panic with record data.
+
+## `Teardown` does not return: `processor.teardown_timeout`
+
+A processor that panics while holding a lock its own `Teardown` needs can never
+finish `Teardown`. Conduit gives `Teardown` 10 seconds, or less if the stop
+deadline is nearer. After that it logs
+`processor did not return in time, abandoning the call and continuing teardown`
+with `code=processor.teardown_timeout`, `processor_id` and `duration`, abandons
+the call, and tears down the rest of the pipeline. The source still saves its
+position, and the destination and dead-letter queue still close. The abandoned
+`Teardown` goroutine cannot be stopped: it stays blocked until the Conduit
+process exits.
+
+On a requested stop the pipeline ends `stopped` with this error in its status; a
+pipeline that was already failing ends `degraded`. Usually a `processor.panic`
+for the same processor came first.
+
+After a timeout on a stop, starting the pipeline, or updating or deleting the
+processor, fails with `processor.teardown_abandoned`, naming the processor. This
+is on purpose: a restart would run a second plugin instance beside the stuck
+one. The refusal lasts until the stuck `Teardown` returns, which it normally
+never does.
+
+After a timeout on the old processor of a live reconfigure, the pipeline keeps
+running with the new processor. Only a further live reconfigure of that
+processor fails with `processor.teardown_abandoned`. The old instance is not
+reserved, so a processor that hangs again leaks one more goroutine each time.
+
+### What to do
+
+1. Restart the Conduit process. After a stop timeout, restarting the pipeline or
+   fixing its configuration does not help, because the stuck `Teardown` holds
+   the processor for the life of the process. After a reconfigure timeout,
+   restarting the pipeline works, but the stuck goroutine stays until Conduit
+   restarts.
+2. Fix or replace the processor first, or it gets stuck again.
+
+No records are lost. What was not acknowledged replays after the restart.

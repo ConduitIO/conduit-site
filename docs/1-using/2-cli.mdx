@@ -50,6 +50,8 @@ This page is the exhaustive command reference. For narrower how-tos, see:
 | `conduit mcp` | | — | Run Conduit's MCP server for AI agents |
 | `conduit generate` | | offline (calls an LLM provider) | Generate a pipeline config file from a plain-language description |
 | `conduit migrate kafka-connect` | | offline | Translate Kafka Connect connector configs into Conduit pipelines plus a compatibility report |
+| `conduit kc lint` | | offline | Lint Kafka Connect connector configs |
+| `conduit kc diff` | | offline | Diff two versions of Kafka Connect connector configs and check schema compatibility |
 | `conduit open docs` | `docs` | offline | Open the Conduit documentation in a browser |
 | `conduit config` | | offline | Show the resolved configuration |
 | `conduit version` | | offline | Print the Conduit version |
@@ -105,6 +107,12 @@ flag/env/config-file reference — highlights relevant here:
 | `--pipelines <path>` | Alias for `--pipelines.path`. |
 | `--api.allow-live-restart-apply` | Authorize `pipelines apply`/MCP `apply` (from any client) to drain-and-restart a **running** pipeline. Off by default. See [Deploy and apply](/docs/using/pipelines/deploy-apply). |
 | `--config.path` | Path to `conduit.yaml`. |
+| `--shutdown.timeout` | Total time the process may take to stop after `SIGTERM` or `SIGINT`. Default `30s`, minimum `1s`. See [Shutdown](/docs/using/other-features/shutdown). |
+| `--pipelines.error-recovery.max-same-record-retries` | Restarts allowed per source after a nack with no new record acknowledged, before the pipeline degrades. Default `-1` (off). See [Pipeline recovery](/docs/using/other-features/pipeline-recovery#a-record-that-keeps-failing-poison-records). |
+| `--api.kafka-connect.address` | Serve the [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api) at this address. Off by default. |
+| `--api.kafka-connect.delete-mode` | What `DELETE` does to a Kafka Connect connector that has run: `refuse` (default) or `soft`. |
+| `--preview.pipeline-arch-v2` | Run pipelines on the arch-v2 engine. It becomes the default in v0.24; the classic engine is [deprecated](/docs/using/other-features/classic-engine-deprecation). |
+| `--dev.mutexprofile <file>` | Write a mutex profile on graceful shutdown. It slows contended paths, so do not take performance numbers from a run that sets it. |
 
 `--dev` is self-authorizing (running `--dev` and watching the output **is** the
 authorization) — it does not set `--api.allow-live-restart-apply`, which stays
@@ -117,7 +125,10 @@ conduit run --dev --pipelines.path ./pipelines --dev.json
 ```
 
 Exit codes: `0` on a graceful single `SIGINT`/`SIGTERM`; `130`/`143` on a
-forced second signal (`128 + signum`). See [Exit codes](/docs/using/other-features/exit-codes).
+forced second signal (`128 + signum`). With `--preview.pipeline-arch-v2`, a stop
+that cannot drain inside `shutdown.timeout` exits `1` with
+`lifecycle_v2.shutdown_forced`. See [Exit codes](/docs/using/other-features/exit-codes)
+and [Shutdown](/docs/using/other-features/shutdown).
 
 ### `conduit init`
 
@@ -256,6 +267,25 @@ conduit migrate kafka-connect --worker connect-distributed.properties ./connecto
 Exit codes: `0` no entry blocks · `2` an entry blocks or input is invalid · `3`
 an output file cannot be written · `1` internal error.
 
+### `conduit kc lint` and `conduit kc diff`
+
+Offline, read-only commands over Kafka Connect connector configs. They need no
+Conduit server and no Kafka Connect cluster. `kc lint` runs 16 rules over one or
+more configs (plaintext secrets, unknown and deprecated keys,
+`errors.tolerance=all` without a dead-letter queue, Debezium settings that lose
+events, KIP-1188 override risks against a `--worker` file); `kc diff` compares
+two versions of a config semantically and can check schemas against a registry.
+See [Lint and diff Kafka Connect configs](/docs/using/guides/kafka-connect-lint-and-diff).
+
+```shell
+conduit kc lint --worker connect-distributed.properties connectors/
+conduit kc diff --fail-on identity old/ new/
+```
+
+Exit codes: `0` no error finding (and, with `--strict`, no warning) · `2` a
+finding at or above the threshold, or invalid input · `3` (`kc diff` only) the
+registry is unreachable or refuses the credential · `1` internal error.
+
 ### `conduit open docs` (alias: `conduit docs`)
 
 Opens the Conduit documentation (conduitdata.io) in your default web browser.
@@ -277,6 +307,7 @@ vars, and config file merged — using the same flags as `conduit run`.
 
 ```shell
 conduit config
+conduit config --json
 ```
 
 ### `conduit version`
@@ -285,7 +316,11 @@ Prints the current Conduit version.
 
 ```shell
 conduit version
+conduit version --json
 ```
+
+With `--json` the result is `{"version": ..., "os": ..., "arch": ...}` inside the
+usual envelope.
 
 ---
 

@@ -64,6 +64,9 @@ of errors are fatal by default:
 2. Processor errors (because processors are usually deterministic, so if a
    processor failed processing a record once, it will most likely fail
    processing a record again)
+   On the preview arch-v2 engine, a processor error that the dead-letter queue
+   does not take is a nack, so it is recovered and counted as described in
+   [a record that keeps failing](#a-record-that-keeps-failing-poison-records).
 
 :::info
 In one of the next versions of Conduit and the Connector SDK, we'll make it
@@ -72,6 +75,123 @@ possible for connectors to define what errors they consider as fatal.
 
 **Non-fatal errors** are all the other errors, i.e. errors for which it makes
 sense to restart a pipeline and retry the data streaming.
+
+## A record that keeps failing (poison records)
+
+A record that is nacked on every run, and that the dead-letter queue does not
+take, keeps a pipeline in a loop: it runs, restarts with backoff, reads the same
+record from the last acknowledged position, and fails again. Nothing is lost
+while it loops, since the record is never acknowledged and the position does not
+move. But without a bound the loop lasts until somebody fixes the cause. The
+default dead-letter queue (window size 1, threshold 0) takes nothing, so this is
+the default behavior for a nacked record.
+
+Conduit reports the loop, and `pipelines.error-recovery.max-same-record-retries`
+can end it.
+
+### What a recovering pipeline reports
+
+A pipeline in `recovering` carries the cause in its status error:
+
+```text
+recovering after a failed run (cause: nack_no_progress): error writing record: record too large [source "pg-source" at position hash 9f2c41d07a1be3c5: 3 recoveries in a row with no new record acked]
+```
+
+`cause` is one of:
+
+| `cause` | Meaning |
+| --- | --- |
+| `nack_no_progress` | A record was nacked, the dead-letter queue did not take it, and that record's source acknowledged no new record during the run. The bracket names the source connector, a hash of the position, and how many recoveries in a row ended this way for that source. |
+| `nack` | A record was nacked and not taken, but the run made progress: its source acknowledged at least one new record. This is not counted against the source. |
+| `other` | Any other error: connection loss, a failed connector open, a node error. Read the error text. |
+
+The text up to the colon after the closing parenthesis, and the set of `cause`
+values, are stable: values may be added, never renamed or removed. Everything
+after that colon is free text. The position is shown as a hash because positions
+can carry record content. The position itself is in the source connector's
+state (`GET /v1/connectors/{id}`).
+
+Every counted recovery logs a warning with `connector_id`, `position_hash` and
+`no_progress_recoveries`. The metric
+`conduit_pipeline_recoveries_total{pipeline_name,cause}` counts recoveries by
+cause, and summed over `cause` it equals the older `pipeline_recovering_count`.
+To alert on a poison loop, use
+`rate(conduit_pipeline_recoveries_total{cause="nack_no_progress"}[15m]) > 0`.
+
+A destination that is down looks the same as a poison record: its writes fail,
+every record is nacked, and no ack reaches the source. Conduit cannot tell them
+apart from the acks alone, so read the error text. For an outage it is the
+destination's own error.
+
+A nack with no error attached (a processor returned an error record without
+saying why) is not dropped. The error reads `record nacked without an error`
+with the code `pipeline.nack_without_reason`, and the record is read again. Find
+the processor that nacked and make it say why.
+
+### What counts as progress
+
+The count is kept per source connector, in memory, for the life of the
+pipeline's recovery sequence.
+
+- A new acknowledged position (acknowledged after every destination handled the
+  record, or after the dead-letter queue took it) resets that source's count. A
+  healthy source acknowledging does not reset another source's count.
+- A record the source replays, resuming at or before its last acknowledged
+  position, is acknowledged again but is not new, so it is not progress. Conduit
+  remembers the last 1024 acknowledged positions per source. A replay window
+  longer than that counts as progress.
+- A manual start of the pipeline begins with an empty count.
+
+### Ending the loop with `max-same-record-retries`
+
+`pipelines.error-recovery.max-same-record-retries` is the number of
+no-progress recoveries of one source after which the pipeline degrades instead of
+recovering again.
+
+- `-1` (the default) keeps today's behavior: the pipeline keeps recovering. The
+  count, the status text, the warnings and the metric are active either way.
+- `1` or more is the number of restarts allowed after a no-progress nack, as
+  `max-retries` is. When a source's count passes that value, the pipeline goes
+  `degraded` with the code `pipeline.record_recovery_exhausted`. The error names
+  the source connector, a hash of the last position, the limit and the last nack
+  error. Nothing was acknowledged or dropped: the position is unchanged, so after
+  you fix the cause and start the pipeline again, the record is read again with a
+  fresh count.
+- `0` and values below `-1` are refused at startup.
+
+With the default backoff (1 second, doubling, capped at 10 minutes), a limit of
+10 degrades the pipeline at the eleventh recovery, after about 17 minutes of
+backoff plus the time of the runs.
+
+:::warning Deprecation notice
+The default will change from `-1` to `10` in a future release, two minor
+versions after the one that introduced the key at the earliest. A pipeline that
+loops on one record will then degrade by itself instead of cycling, and a
+pipeline that rides out destination outages longer than the budget will need an
+operator after the outage. To keep today's behavior, set the key to `-1`
+explicitly. A value you set is never changed. From the 10th counted recovery,
+while the key is `-1`, a second warning says so.
+:::
+
+Some connectors require a bound. A built-in Kafka destination in `mirror` mode
+refuses to open while the key is `-1`, with `KAFKA_MIRROR_RECOVERY_UNBOUNDED`,
+because a produce error would otherwise re-read and re-produce the same batch
+without end. Conduit passes the effective value to destinations that ask for it
+(see [reserved connector settings](/docs/using/other-features/config-writes#reserved-connector-settings)).
+
+### Getting past a record you cannot fix
+
+1. Fix the cause the error names: the record's content or size, the
+   destination's schema or limits, or the processor that fails on it.
+2. To get past a record that cannot be fixed, configure a
+   [dead-letter queue](/docs/using/other-features/dead-letter-queue) with a
+   window size and a nack threshold above zero and a plugin that stores records.
+   Nacked records are written there and acknowledged at the source, up to the
+   threshold.
+3. To stop the loop now, stop the pipeline. The position is kept, so the record
+   is read again after the next start.
+4. To have Conduit end the loop, set `max-same-record-retries`. For connection
+   errors that are not nacks, bound the loop with `max-retries`.
 
 ## Stopped pipelines are never recovered
 
@@ -178,6 +298,18 @@ the first time it experiences an error.
 - **Default**: 5m
 - **Description**: No more than `max-retries` are allowed within any
   `max-retries-window` period of time.
+
+### pipelines.error-recovery.max-same-record-retries
+
+- **Data Type**: Integer
+- **Required**: No
+- **Default**: -1
+- **Description**: Number of restarts allowed per source after a nack with no
+  new record acknowledged, before the pipeline degrades with
+  `pipeline.record_recovery_exhausted`. `-1` turns the bound off. `0` and values
+  below `-1` are refused at startup. See
+  [a record that keeps failing](#a-record-that-keeps-failing-poison-records).
+  The default will change to `10` in a future release.
 
 ## Examples
 

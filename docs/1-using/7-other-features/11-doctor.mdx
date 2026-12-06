@@ -60,6 +60,8 @@ not a TTY or `--no-color` is set.
 | `plugins.processors_dir` | Is the standalone processors directory readable? | `warn` if missing |
 | `plugins.builtin` | Is the built-in plugin registry populated? | `fail` if empty |
 | `engine.reachable` | Is a running Conduit API reachable? | `warn` by default; `fail` with `--require-server` |
+| `engine.classic_deprecated` | Is the deprecated classic pipeline engine in effect? | `warn` with `conduit.classic_engine_deprecated`; never fails or changes the exit code. See [the classic engine deprecation](/docs/using/other-features/classic-engine-deprecation) |
+| `pipeline.archv2_batching` | With `--preview.pipeline-arch-v2`: do the pipeline files use batching settings arch-v2 refuses? | `fail` on a dead-letter queue with `sdk.batch.size` above 1 or `sdk.batch.delay` above 0, or a non-literal `sdk.batch.*` |
 | `plugins.standalone_compat` | Do standalone plugin binaries dispense correctly? | `--deep` only; runs each in an isolated subprocess |
 
 A missing plugin directory is deliberately a **warning**, not a failure: built-in

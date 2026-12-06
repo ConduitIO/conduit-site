@@ -1,0 +1,148 @@
+---
+title: "Lint and diff Kafka Connect configs"
+---
+
+`conduit kc lint` and `conduit kc diff` are two offline, read-only commands over
+Kafka Connect connector configs. They need no Conduit server and no Kafka
+Connect cluster, and they are useful whether or not you migrate to Conduit.
+Both support `--json`, with the result in the envelope's `result` and the verdict
+in `ok`, and both have matching [MCP](/docs/using/mcp) tools, `kc_lint` and
+`kc_diff`.
+
+Inputs are the ones [`conduit migrate kafka-connect`](/docs/using/guides/migrate-kafka-connect)
+reads: files, directories (their `.json` and `.properties` files) or `-` for
+standard input. A file can be a `.properties` file, a connector as the Connect
+REST API takes or returns it, a bare config map, or the output of
+`curl localhost:8083/connectors?expand=info`.
+
+## Lint
+
+```shell
+conduit kc lint connectors/
+conduit kc lint --worker connect-distributed.properties connectors/orders.json
+conduit kc lint --strict --for-cutover connectors/orders-cdc.json
+```
+
+Each finding has a rule code, a severity, the connector, the config path
+(`/config/<key>`, or `/<key>` in a worker file), the file and line, a message and
+a suggested fix. The command exits `0` when there is no `error` finding (and, with
+`--strict`, no `warning`), `2` otherwise or on bad input, and `1` on an internal
+error.
+
+| Rule | Severity | Symptom and fix |
+| --- | --- | --- |
+| `kc.lint.plaintext_secret` | error | A secret sits in the config as a literal. Use a `${file:...}` or `${env:...}` reference and rotate the secret. |
+| `kc.lint.errors_all_without_dlq` | error | `errors.tolerance=all` on a sink with no dead-letter queue drops failed records. Set `errors.deadletterqueue.topic.name`. |
+| `kc.lint.unknown_key` | warning | A key the rule data does not know, usually a typo. |
+| `kc.lint.deprecated_key` | warning | A legacy key name. Rename it. |
+| `kc.lint.duplicate_key` | warning | A key set twice. The last value wins. |
+| `kc.lint.dlq_replication` | warning | A dead-letter queue without a replication factor (the default is 3) or without error context headers. |
+| `kc.lint.tasks_max_exceeds_source_limit` | warning | Debezium Postgres and MySQL run one task. |
+| `kc.lint.client_override_policy` | warning | The worker's `None` or `Principal` override policy rejects this `*.override.*` key. |
+| `kc.lint.kip1188_override_risk` | warning, info | See below. |
+| `kc.lint.postgres_slot_drop_on_stop` | warning, error with `--for-cutover` | Debezium drops its replication slot on stop. |
+| `kc.lint.postgres_lsn_flush_mode` | warning, error with `--for-cutover` | The connector does not own the confirmed LSN. |
+| `kc.lint.dbz_event_processing_drops` | warning | `warn` or `skip` drops events that fail processing. |
+| `kc.lint.json_schemas_enabled` | info | `JsonConverter` with `schemas.enable=true`. |
+| `kc.lint.class_unchecked` | info | The class has no rule data, so key-level rules did not run. |
+| `kc.lint.migration_blocker` | info | With `--migration-blockers`: what `migrate` would block on. |
+| `kc.lint.migration_preview_failed` | warning | The preview behind the rule above failed. |
+
+`--rule CODE` runs only that rule and `--ignore CODE` skips it; both repeat. An
+unknown code is `kc.lint.rule_unknown`.
+
+### KIP-1188 client override risk
+
+KIP-1188 adds the `Allowlist` value of `connector.client.config.override.policy`
+and its `connector.client.config.override.allowlist` list, proposes making
+`Allowlist` the default from Kafka 5.0, and deprecates `Principal`. Give `kc lint`
+the worker file with `--worker` and it checks every `producer.override.*`,
+`consumer.override.*` and `admin.override.*` key against the worker's policy:
+
+- With `Allowlist` and the key not listed, the connector fails validation. The
+  suggestion has the allowlist the connectors in the run need.
+- With `None` or `Principal`, the override is rejected
+  (`kc.lint.client_override_policy`).
+- With `All`, or with no worker file, the override is valid today and fails
+  validation once the default changes unless it is allowlisted (info). A
+  security-sensitive override (`sasl.jaas.config`, `security.protocol`,
+  `sasl.mechanism`) is a warning.
+- `Principal` on the worker is deprecated. The equivalent allowlist is
+  `sasl.jaas.config,sasl.mechanism,security.protocol`.
+
+Kafka 5.0 has not shipped, so the messages state what KIP-1188 says, not what
+Kafka 5.0 does. After `conduit migrate kafka-connect` the overrides are
+translated and the risk is gone.
+
+## Diff
+
+```shell
+conduit kc diff old/orders.json new/orders.json
+conduit kc diff --fail-on identity old/ new/
+conduit kc diff --registry-url http://registry:8081 --registry-auth '${REGISTRY_AUTH}' \
+    --schema orders-value=schemas/orders.avsc old/ new/
+```
+
+The comparison is semantic. Key order, and `.properties` against JSON, do not
+count, and the last occurrence of a key is the value compared. Connectors are
+paired by name; one unmatched connector on each side is read as a rename. Each
+change has a class:
+
+- **`identity`** changes where state or data lives: `name`, `topic.prefix`,
+  `slot.name`, converters. A new slot, consumer group, topic or subject restarts
+  from scratch or orphans consumers.
+- **`behavior`** changes what the connector does to records. A key no rule
+  knows is classified here.
+- **`tuning`** has no data effect.
+- **`secret`** is a credential. It is reported as changed and never printed, not
+  even as a digest.
+
+`kc diff` prints a value only for an exact-name allowlist of keys, and only when
+the value has that key's own shape: an enum from a fixed set (`snapshot.mode`,
+`errors.tolerance`), digits for counts (`tasks.max`), `true` or `false`, a class
+the migration rules know for `connector.class`, or a short lowercase identifier
+for names (`slot.name`, `topic.prefix`, `table.include.list`). A token, a URL or
+a header fails every shape. Every other key is reported as added, removed or
+changed with no value.
+
+Unknown key names are never printed, in `kc lint` or `kc diff`, in text, in
+`--json` or over MCP. A key is named only when it is, by exact name, a setting the
+migration rule data knows, or an override of a standard Kafka client config such
+as `producer.override.linger.ms`. Any other key shows as `<unknown key #n>` with
+its file and line. That covers a typo, a private key pasted without `\`
+continuation lines, and a password on a continuation line, which are
+indistinguishable by shape.
+
+`--fail-on identity|behavior|any` turns the diff into a CI check (exit `2`).
+Without it, a diff is a report and exits `0`, and only an incompatible schema
+fails the run. The result also lists the lint findings the change introduced,
+resolved or left alone.
+
+### Schema compatibility
+
+With `--registry-url`, `kc diff` derives the subjects each version writes
+(`TopicNameStrategy` only, from literal topic lists; it says when it cannot),
+reports subjects that appear or disappear, and checks each `--schema SUBJECT=FILE`
+against the subject's latest registered version at the level the registry holds.
+`.proto` files are Protobuf, `.schema.json` files are JSON Schema, and anything
+else is Avro.
+
+| Code | Meaning | Fix |
+| --- | --- | --- |
+| `kc.diff.schema_incompatible` | The registry rejects the schema at the subject's level. | Change the schema, or move to a new subject deliberately. |
+| `kc.diff.compatibility_none` | The level is `NONE`: nothing is ever rejected, so the check proves nothing. | Set a level. |
+| `kc.diff.subject_not_registered` | There is no version to be compatible with. | Set the level before the first registration. |
+| `kc.diff.subject_added`, `kc.diff.subject_orphaned` | A subject only the new or only the old version uses. | Move consumers, or keep the topic names. |
+| `kc.diff.subjects_underivable` | The config does not determine the subjects, so drift was not assessed. | Name topics literally. |
+| `kc.diff.registry_unreachable` | No usable answer (exit `3`). Never reported as compatible. | Check the URL and network. |
+| `kc.diff.registry_rejected` | `401`, `403` or another refusal (exit `3`). | Check `--registry-auth` and its permissions. |
+| `kc.diff.registry_auth_invalid` | `--registry-auth` is not a `${VAR}` reference to a set variable. | Export the credential and pass its name. |
+
+Only read-only requests are made: a `GET` of a subject and its config, and the
+compatibility evaluation, which registers nothing. The credential is read from
+the environment variable that `--registry-auth` names, as `user:password` or
+`Bearer <token>`. This path has been tested against a stand-in for the registry
+API, not yet against a live registry. Over MCP, `kc_diff` compares configs only,
+with no registry and no credential.
+
+![scarf pixel conduit-site-docs-using-guides](https://static.scarf.sh/a.png?x-pxid=53743422-c614-4e45-acaa-f1f9f604321e)

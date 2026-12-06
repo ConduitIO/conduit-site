@@ -13,7 +13,7 @@ each configuration option based on the following priorities:
 
  **CLI flags** (highest priority) - if a CLI flag is provided it will always be
   respected, regardless of the environment variable or configuration file. To
-  see a full list of available flags run `conduit run --help` (output below is from v0.22.2):
+  see a full list of available flags run `conduit run --help` (output below is from a v0.23 pre-release build of `main`):
 
 ```text
 Starts the Conduit server and runs the configured pipelines.
@@ -42,6 +42,8 @@ Flags:
       --api.http.allowed-hosts strings                           extra Host header names (no port) accepted on a loopback bind, besides localhost, 127.0.0.1 and [::1]; repeatable
       --api.http.cors.allowed-origins strings                    allowed browser CORS origins for the HTTP API and websocket streams; repeatable; exact scheme://host[:port] (no trailing slash). '*' allows any origin but is refused on a non-loopback bind (unauthenticated network-wide access); use exact origins for network deployments
       --api.http.ui.enabled                                      serve the built-in web UI at '/' (observe + operate); the SPA is always embedded in the binary, this only gates the route — disabling removes the surface, not the binary size (default true)
+      --api.kafka-connect.address string                         address for the Kafka Connect REST API compatibility listener, for example :8083; empty (the default) serves nothing; a non-loopback address requires api.token or api.token-file
+      --api.kafka-connect.delete-mode string                     what DELETE does to a Kafka Connect connector that has run: refuse (default, answers 409 kc.rest.delete_discards_offsets) or soft (stop and hide it, keep its pipeline and position so a connector created again with the same config resumes) (default "refuse")
       --api.token string                                         bearer token required by the HTTP and gRPC APIs; prefer api.token-file or the CONDUIT_API_TOKEN environment variable over this flag, which is visible in the process list
       --api.token-file string                                    path to a file containing the bearer token required by the HTTP and gRPC APIs; also used by CLI commands that talk to the API (CONDUIT_API_TOKEN_FILE)
       --config.path string                                       global conduit configuration file (default "/Users/username/repo/conduit/conduit.yaml")
@@ -68,6 +70,7 @@ Flags:
       --dev.enabled                                              watch pipelines.path and hot-reload changes into the running engine (see 'conduit run --dev')
       --dev.json                                                 emit dev-watcher apply events as JSON lines instead of human-readable text
       --dev.memprofile string                                    write memory profile to file
+      --dev.mutexprofile string                                  write mutex contention profile to file
       --env.allow strings                                        environment variable names that ${VAR} references in connector and processor settings may expand (repeatable, exact names, default none)
   -h, --help                                                     help for run
       --install.allow-stale-bundle                               operator policy: permit --allow-stale-bundle offline connector installs at all (false hard-disables regardless of flag/TTY/env var)
@@ -81,10 +84,11 @@ Flags:
       --pipelines.error-recovery.max-delay duration              maximum delay before restart (default 10m0s)
       --pipelines.error-recovery.max-retries int                 maximum number of retries (default -1)
       --pipelines.error-recovery.max-retries-window duration     amount of time running without any errors after which a pipeline is considered healthy (default 5m0s)
+      --pipelines.error-recovery.max-same-record-retries int     restarts allowed per source after a nack with no new record acked, before the pipeline degrades (-1: off; the default will change to 10 in a future release) (default -1)
       --pipelines.error-recovery.min-delay duration              minimum delay before restart (default 1s)
       --pipelines.exit-on-degraded                               exit Conduit if a pipeline is degraded
       --pipelines.path string                                    path to a pipelines' directory or a pipeline configuration file (default "/Users/username/repo/conduit/pipelines")
-      --preview.pipeline-arch-v2                                 enables the preview pipeline engine (architecture v2). Required for pipelines with a processor that splits one record into several (record fan-out, e.g. ai.chunk, split, clone), including the postgres-pgvector-rag template: the classic default engine cannot run them and stops with pipeline.fanout_requires_arch_v2. Known limit: a split record whose pieces are cut across a multi-destination fan-out fails with pipeline.split_run_straddles_fanout. v2 batches a destination itself with its effective sdk.batch.size and sdk.batch.delay (the pipeline config, else the connector's own defaults) and configures the connector not to batch as well; sdk.batch.delay bounds how long a partial batch waits before it is written; with sdk.batch.size alone a partial batch waits for more records or a stop, and the start logs pipeline.archv2_destination_batch_unbounded_wait. A dead-letter queue with sdk.batch.size above 1 or sdk.batch.delay above 0 is refused at start with pipeline.archv2_destination_batching_unsupported, because v2 waits for every ack before the next read. A destination or dead-letter-queue sdk.batch.* value must be a literal: an environment reference is refused with pipeline.archv2_destination_batching_not_literal. This flag is temporary: a single pipeline engine that supports record fan-out is planned, and the flag will then be deprecated
+      --preview.pipeline-arch-v2                                 enables the preview pipeline engine (architecture v2). Required for pipelines with a processor that splits one record into several (record fan-out, e.g. ai.chunk, split, clone), including the postgres-pgvector-rag template: the classic default engine cannot run them and stops with pipeline.fanout_requires_arch_v2. Known limit: a split record whose pieces are cut across a multi-destination fan-out fails with pipeline.split_run_straddles_fanout. v2 batches a destination itself with its effective sdk.batch.size and sdk.batch.delay (the pipeline config, else the connector's own defaults) and configures the connector not to batch as well; sdk.batch.delay bounds how long a partial batch waits before it is written; with sdk.batch.size alone a partial batch waits for more records or a stop, and the start logs pipeline.archv2_destination_batch_unbounded_wait. A dead-letter queue with sdk.batch.size above 1 or sdk.batch.delay above 0 is refused at start with pipeline.archv2_destination_batching_unsupported, because v2 waits for every ack before the next read. A destination or dead-letter-queue sdk.batch.* value must be a literal: an environment reference is refused with pipeline.archv2_destination_batching_not_literal. The classic default engine is deprecated: it logs conduit.classic_engine_deprecated at start, arch-v2 becomes the default in v0.24, the classic engine is removed in v0.25, and this flag is removed in v0.26 (accepted and ignored with a warning from v0.24). See docs/operations/classic-engine-deprecated.md
       --preview.pipeline-arch-v2-disable-metrics                 disables metrics about amount of data (in bytes) moved in pipeline architecture v2 (increases performance)
       --processors.egress.allow strings                          engine-level egress allowlist: host[:port] or scheme://host[:port] entries (repeatable); empty with enabled=true means unrestricted (single-tenant)
       --processors.egress.builtin-allow strings                  destinations the built-in outbound-HTTP processors may reach despite being private/loopback/link-local, e.g. http://127.0.0.1:11434 for a local Ollama (repeatable, exact entries, default none)
@@ -102,6 +106,7 @@ Flags:
       --schema-registry.type string                              schema registry type; accepts builtin,confluent (default "builtin")
       --schema.avro.max-elements int                             maximum elements in one Avro array or map decoded in-process (built-in processors and connectors); larger payloads fail with schema.avro.limit_exceeded; 0 = no limit (default 1000000)
       --secrets.allowed-dirs strings                             directories connector settings may read TLS and credential files from (repeatable); replaces the default <data dir>/secrets; CA bundles (sslrootcert, sslcrl) may also come from the system CA directories (default [/Users/username/repo/conduit/secrets])
+      --shutdown.timeout duration                                total time the process may take to stop after SIGTERM or SIGINT, shared by the pipeline drain and the API servers' close; on the arch-v2 engine pipelines still running at five sixths of it are stopped forcefully and the process exits non-zero with lifecycle_v2.shutdown_forced (see docs/operations/shutdown-forced.md); minimum 1s; set the Kubernetes terminationGracePeriodSeconds a few seconds above it (default 30s)
 ```
 
 To know the current configurations that conduit will use when you run it, run `conduit config`:
@@ -121,6 +126,7 @@ api.http.allowed-hosts: []
 api.http.cors.allowed-origins: []
 api.http.ui.enabled: true
 api.grpc.address: 127.0.0.1:8084
+api.kafka-connect.delete-mode: refuse
 api.allow-live-restart-apply: false
 log.level: info
 log.format: cli
@@ -153,9 +159,11 @@ pipelines.error-recovery.max-delay: 10m0s
 pipelines.error-recovery.backoff-factor: 2
 pipelines.error-recovery.max-retries: -1
 pipelines.error-recovery.max-retries-window: 5m0s
+pipelines.error-recovery.max-same-record-retries: -1
 schema-registry.type: builtin
 schema-registry.confluent.auth.type: none
 schema.avro.max-elements: 1000000
+shutdown.timeout: 30s
 preview.pipeline-arch-v2: false
 preview.pipeline-arch-v2-disable-metrics: false
 dev.enabled: false

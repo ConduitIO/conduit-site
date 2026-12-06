@@ -25,4 +25,12 @@ or run Conduit and navigate to
 a [Swagger UI](https://github.com/swagger-api/swagger-ui) which makes it easy to
 try it out.
 
+## Kafka Connect REST API
+
+Conduit can also serve the part of the Kafka Connect REST API that tools such as
+Kafka UI and the Kafka Connect Terraform provider call, on its own port and off
+by default (`--api.kafka-connect.address`). A connector created through it
+becomes an ordinary pipeline. See
+[Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api).
+
 ![scarf pixel conduit-site-docs-using-other-features](https://static.scarf.sh/a.png?x-pxid=8c8ff6d5-2756-41a3-b4ca-3ca2be381842)

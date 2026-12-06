@@ -1,0 +1,95 @@
+---
+title: 'Configuration changes: refusals and retries'
+sidebar_label: 'Configuration changes'
+---
+
+Every change to a pipeline, its connectors or its processors goes through the
+same path, whether it comes from the HTTP API, the gRPC API, the CLI or the
+[Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api). This page
+covers the three refusals that path can return in v0.23 and what to do about
+each.
+
+## `orchestrator.pipeline_config_busy`
+
+Two changes to one pipeline's configuration at the same time used to be able to
+leave a connector or processor whose pipeline no longer existed, which the API
+then could not delete. Every change to a pipeline, its connectors and its
+processors now takes a per-pipeline lock, so two changes to one pipeline never
+overlap.
+
+A change that waits more than 5 seconds for the lock is refused with
+`orchestrator.pipeline_config_busy` (gRPC `Aborted`, HTTP 409). **Nothing was
+written**, so the change is safe to retry. Changes to other pipelines, reads,
+`start` and `stop` are not affected. The error message names the change that
+holds the lock, for example `connectors.Delete`.
+
+A change whose update was validated against settings that another change then
+modified is refused with the same code and a message saying the entity changed
+while the update was being validated. Read the current configuration and retry.
+
+On the Kafka Connect REST API the same refusal is answered as `409` with the
+code `kc.rest.conflict_retry`.
+
+### What to do
+
+1. Retry the change once the holder has finished.
+2. If the holder looks stuck, find its request in the log. A change holds the
+   lock across store writes, which take milliseconds, and across a connector's
+   delete hook when a connector is deleted. A delete hook that hangs (the
+   external system is unreachable, or the source database holds a lock) holds the
+   lock until its request ends. Check the system behind that connector.
+3. Cancel the stuck request if you can; the lock is released when the request
+   returns. Restarting Conduit also releases every lock.
+
+Two metrics track it: `conduit_orchestrator_write_lock_wait_seconds{op}` and
+`conduit_orchestrator_write_lock_refusals_total{op}`. A wait tail approaching 5
+seconds means refusals are coming.
+
+Records orphaned by an earlier release are not found or removed by this change.
+
+## `orchestrator.commit_failed`
+
+A failed commit of a configuration write used to roll back through the
+transaction that had just been discarded. On the Badger store that panicked, in
+connector and processor create and update, and in processor delete. A failed
+commit now returns `orchestrator.commit_failed` (gRPC `Unavailable`). Nothing is
+stored and the in-memory state is restored to what it was before the request, so
+the call can be retried.
+
+If it keeps failing, the store is the problem: check the disk and, for a
+Postgres or SQLite store, the database.
+
+## Reserved connector settings
+
+Connector settings whose key starts with `conduit.` belong to Conduit. Conduit
+sets them itself when it configures a connector; pipeline configuration cannot.
+Creating or updating a connector that has such a setting is refused with
+`connector.reserved_setting` (gRPC `InvalidArgument`), and a pipeline that
+already stores one fails to start with the same code until the key is removed.
+The message lists the settings, and the config path names the first one, for
+example `/settings/conduit.pipeline.maxSameRecordRetries`.
+
+No built-in connector uses such a key. The one Conduit sets today is
+`conduit.pipeline.maxSameRecordRetries`: the effective value of
+`pipelines.error-recovery.max-same-record-retries`, passed to a destination that
+declares it. If a pipeline file could set it, a destination that refuses to run
+without a recovery bound could be made to pass while recovery stayed unbounded.
+To bound recovery for such a destination, set
+`pipelines.error-recovery.max-same-record-retries` in Conduit's own
+configuration instead.
+
+### Removing a reserved key
+
+- **A connector created through the API or CLI:** `PUT /v1/connectors/{id}` with
+  the connector's settings minus the reserved key. The update is accepted even
+  though the stored settings still contain the key, and the pipeline starts
+  afterwards. Keeping the key in the update is refused.
+- **A connector provisioned from a pipeline file:** delete the key from the file
+  and restart Conduit.
+
+A connector that still holds a stored key can also be deleted.
+
+Before you upgrade, search your pipeline files and stored connector settings
+for keys that start with `conduit.`. If you find one and upgrade anyway, the
+pipeline fails to start with `connector.reserved_setting` and nothing else
+breaks.

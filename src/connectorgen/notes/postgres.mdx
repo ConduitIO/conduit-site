@@ -1,9 +1,16 @@
-:::note v0.21
+:::note Built in to Conduit v0.23
 
-The built-in Postgres connector is certified in v0.21 against acceptance-suite
-v2. `conduit migrate kafka-connect` does not read Debezium offsets, so a
-migrated Debezium Postgres pipeline starts with a fresh snapshot; offset import
-through `migrate` is planned for v0.23. A Debezium-compatible output mode for
-the Postgres source is not in any release yet.
+Conduit v0.23 bundles this connector at v0.25.1. Since v0.25.0 it has a Debezium output
+mode (the `debezium.*` settings, off by default, with the `debezium.encode`
+processor and the Kafka destination) that writes the change events Debezium
+Postgres writes; see
+[Debezium-compatible output](/docs/using/guides/debezium-compatible-output).
+
+A source that sets `logrepl.import.debeziumOffset` is refused with
+`postgres.import.delivery_unconfirmed` unless
+`logrepl.import.debeziumOffset.confirmNoSkippedRecords` is `true`. Read
+[Debezium offset import](/docs/using/guides/migrate-kafka-connect#debezium-offset-import)
+before you set it: set without the conditions it lists, it can lose records
+silently.
 
 :::

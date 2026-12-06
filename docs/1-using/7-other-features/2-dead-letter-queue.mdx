@@ -86,6 +86,25 @@ pipelines:
       window-nack-threshold: 2  # tolerate up to 2 negatively acknowledged records
 ```
 
+## When the dead-letter queue does not take a record
+
+With the default window settings (size greater than 0, threshold 0), or once the
+threshold is exceeded, the dead-letter queue takes nothing. The pipeline stops
+and [recovers](/docs/using/other-features/pipeline-recovery#a-record-that-keeps-failing-poison-records)
+from the last acknowledged position, which reads the same record again. Nothing
+is acknowledged or dropped while that happens. To end the loop, set
+`pipelines.error-recovery.max-same-record-retries`; the pipeline then degrades
+with `pipeline.record_recovery_exhausted`.
+
+The dead-letter queue is also what decides what happens to a record that a
+processor refuses, including a processor that [panics](/docs/using/other-features/processor-failures)
+(`processor.panic`) and a standalone processor that runs past its time limit
+(`processor.timeout`).
+
+On arch-v2 there is one dead-letter queue per pipeline, as on the classic
+engine, so the window and threshold count nacks across all of the pipeline's
+sources.
+
 Please check
 the [pipeline config file documentation](/docs/using/pipelines/configuration-file)
 for more information about configuring a pipeline.

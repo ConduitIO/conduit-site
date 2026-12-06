@@ -1,0 +1,109 @@
+---
+title: 'Shutdown'
+---
+
+When Conduit gets `SIGTERM` or `SIGINT`, it stops reading, drains the records in
+flight, saves each source's position, and exits. `shutdown.timeout` is the
+total time that whole sequence may take.
+
+## `shutdown.timeout`
+
+| | |
+| --- | --- |
+| Config file | `shutdown.timeout` |
+| Flag | `--shutdown.timeout` |
+| Environment variable | `CONDUIT_SHUTDOWN_TIMEOUT` |
+| Default | `30s` |
+| Minimum | `1s`, with no upper limit |
+
+```yaml title="conduit.yaml"
+shutdown:
+  timeout: 90s
+```
+
+The default is the budget Conduit always had, so an upgrade changes nothing
+unless you set it. A pipeline whose drain is healthy but takes longer than 25
+seconds can now be given the time it needs instead of being force-stopped on
+every stop.
+
+- **It is one budget for the whole shutdown.** The pipeline drain and the
+  closing of the gRPC and HTTP servers share a single deadline that starts at
+  the signal. Before v0.23 each step got a full 30 seconds of its own, so the
+  worst case from signal to exit was longer than 30 seconds. The connector
+  position flush and the database close that follow are not counted.
+- **On arch-v2 the drain keeps five sixths of the budget** (25 seconds of 30)
+  before the forced stop starts. The classic engine waits on the same deadline.
+- **A value below `1s` is refused at startup** with `common.invalid_argument`
+  and config path `shutdown.timeout`. That includes a bare number in
+  `conduit.yaml`, which is read as nanoseconds: write `30s`, not `30`.
+
+## Raise your supervisor's timeout with it
+
+Keep the stop timeout of whatever runs Conduit a few seconds above
+`shutdown.timeout`, or it sends `SIGKILL` in the middle of a drain that would
+have finished. On Kubernetes that is `terminationGracePeriodSeconds`, which
+defaults to 30 seconds, the same as `shutdown.timeout`:
+
+```yaml
+spec:
+  terminationGracePeriodSeconds: 95   # shutdown.timeout 90s plus a margin
+  containers:
+    - name: conduit
+      env:
+        - name: CONDUIT_SHUTDOWN_TIMEOUT
+          value: 90s
+```
+
+The [deployment examples](/docs/using/deploying) set 45 seconds. A `SIGKILL`
+loses nothing already acknowledged: unacknowledged records replay from the last
+saved position.
+
+## A forced stop on arch-v2
+
+:::note
+This applies only with `--preview.pipeline-arch-v2`. The classic engine's
+shutdown is unchanged.
+:::
+
+If the pipelines do not drain inside the budget (a destination that withholds
+acks, a write stuck on the network, or a drain simply longer than five sixths of
+`shutdown.timeout`), arch-v2 stops them forcefully. As of v0.23:
+
+- `conduit run` exits with status **1** and prints
+  `code: lifecycle_v2.shutdown_forced`. A clean drain still exits 0. Before
+  v0.23 it exited 0 after a forced stop.
+- A program that embeds Conduit gets an error carrying
+  `lifecycle_v2.shutdown_forced` from `Handle.Stop`, where it used to get nil.
+
+A supervisor that treated exit 0 as success should read exit 1 with this code as
+"stopped, records will be delivered again", not as a crash.
+
+Nothing is lost. A forced stop acknowledges nothing: records the destination had
+not acknowledged stay unacknowledged at the source and are delivered again on
+the next start, the same as after `kill -9`. Expect duplicates at the
+destination for those records.
+
+### Symptoms
+
+```text
+error: conduit runtime error: pipelines did not drain gracefully within the shutdown budget and were stopped forcefully; ...
+code: lifecycle_v2.shutdown_forced
+```
+
+The log has `waiting for pipelines to stop running (time left: ...)` lines, then
+`pipelines did not drain gracefully, they were stopped forcefully`. The exit
+comes five sixths of `shutdown.timeout` after the signal, or at
+`shutdown.timeout` when something had still not stopped.
+
+### What to do
+
+1. Find the destination that was still writing when the signal arrived. A
+   destination that buffers and acknowledges only on a flush the engine cannot
+   request holds the graceful stop until the forced one. Set `sdk.batch.delay`
+   on destinations that buffer, so the buffer flushes by time.
+2. If the drain is healthy but long, raise `shutdown.timeout` above the longest
+   drain you see, or shrink the work in flight with a smaller `sdk.batch.size`.
+   A longer budget costs only shutdown speed.
+
+See also [Exit codes](/docs/using/other-features/exit-codes) and
+[the classic engine deprecation](/docs/using/other-features/classic-engine-deprecation).

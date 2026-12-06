@@ -1,0 +1,273 @@
+---
+title: "Debezium-compatible output for Postgres"
+---
+
+A team that runs Debezium Postgres on Kafka Connect can have Conduit write the
+streaming change events Debezium writes, so a consumer of those events does not
+change. A Postgres source in Debezium mode, the built-in `debezium.encode`
+processor and the Kafka destination together write the topics, keys, envelope,
+Schema Registry subjects and tombstones that Debezium would write.
+
+It is not a full Debezium replacement yet. The initial snapshot, the
+`<prefix>.transaction` topic, heartbeats and truncate events are missing (see
+[What is not there](#what-is-not-there)), so a consumer that reads any of them
+still needs Debezium. The default output of the Postgres connector does not
+change: the mode is off unless you set `debezium.enabled`.
+
+Where Conduit cannot match Debezium, it refuses with a coded error at pipeline
+start or on the record. It never writes an approximation.
+
+## The pipeline
+
+Three pieces, each doing the one thing it has the information to do:
+
+1. The built-in **Postgres source** with `debezium.enabled: "true"` decodes WAL
+   changes into Debezium-typed values and emits exactly one record per WAL
+   change, with the topic, the `source` block and a Connect schema descriptor in
+   the record's metadata.
+2. The built-in [`debezium.encode`](/docs/using/processors/builtin/debezium.encode)
+   processor builds the envelope, serializes the key and value with the Avro or
+   JSON converter, and expands the record into the messages Debezium would write
+   (a delete and its tombstone; delete, tombstone and create for a primary-key
+   change).
+3. The built-in **Kafka destination** writes all the messages of a record and
+   acknowledges the record only when the broker has confirmed every one.
+
+```yaml
+version: 2.2
+pipelines:
+  - id: orders-cdc
+    status: running
+    connectors:
+      - id: pg
+        type: source
+        plugin: builtin:postgres
+        settings:
+          url: postgres://app:${PGPASSWORD}@db:5432/shop?search_path=public
+          tables: orders,customers
+          cdcMode: logrepl
+          snapshotMode: never
+          sdk.schema.extract.key.enabled: "false"
+          sdk.schema.extract.payload.enabled: "false"
+          debezium.enabled: "true"
+          debezium.compat: "3.5"
+          debezium.topic.prefix: shop
+      - id: kafka
+        type: destination
+        plugin: builtin:kafka
+        settings:
+          servers: kafka:9092
+          topic: unused
+          acks: all
+        processors:
+          - id: enc
+            plugin: debezium.encode
+            settings:
+              debezium.compat: "3.5"
+              debezium.extended.headers.enabled: "true"
+```
+
+For Avro, start Conduit with `--schema-registry.type confluent` pointed at the
+registry your consumers use. Conduit never writes Schema Registry subject
+configuration, so the registry's own compatibility rules apply, as they do for
+Debezium.
+
+Built-in connector versions: the Debezium mode is in the built-in Postgres
+connector from v0.25.0, and the message plans the Kafka destination needs are in
+the built-in Kafka connector from v0.20.0. Conduit v0.23 bundles Postgres
+v0.25.1 and Kafka v0.20.0.
+
+## Debezium versions
+
+`debezium.compat`, set to the same value on the source and on the encoder, selects
+the output shape at the points where Debezium's output changed.
+
+| `debezium.compat` | Debezium versions | Verified against |
+| --- | --- | --- |
+| `2.6` | 2.6.0.Beta1 to 3.0.4 | real Debezium 2.7.4 |
+| `3.5` | 3.5 and later | real Debezium 3.7.0 |
+
+`3.0.5` and `pre-2.6` are refused with `debezium.config_invalid`, because there
+is no capture to verify them against.
+
+## What the output contains
+
+- The Debezium envelope on `<prefix>.<schema>.<table>`, with `before`, `after`,
+  `source`, `transaction`, `op` and the timestamps, the key from the primary key
+  (composite keys included), and Debezium's types for decimals, time types, JSON,
+  arrays, enums, UUIDs and `bytea`.
+- A delete is the delete event plus a tombstone. A primary-key update is a
+  delete (header `__debezium.newkey`), a tombstone (same header) and a create
+  (header `__debezium.oldkey`).
+- A `NULL` in a column that has a `DEFAULT` is written as the default, as
+  Debezium does.
+- With `debezium.extended.headers.enabled`, the four
+  `__debezium.context.*` headers (`connectorLogicalName`, `taskId`,
+  `connectorName`, `runId`) on every table message. Debezium 3.3 and later turn
+  them on by default.
+- Both the Debezium JSON converter (with and without `schemas.enable`, and
+  `BASE64` or `NUMERIC` decimals) and the Confluent Avro converter.
+- `op: m` events for logical decoding messages are built by the encoder. See
+  [Logical decoding messages](#logical-decoding-messages) for what the source does.
+
+## Start checks
+
+A pipeline that uses the mode (a `debezium.encode` processor, or a source with
+`debezium.enabled`) is checked when it starts, before any connector is built or
+opened. A refusal reads nothing from the source and acknowledges nothing. The
+checks run on both engines, and they do not run for a pipeline that uses
+neither. On a recovery restart, the same refusal degrades the pipeline instead
+of retrying, because the stored configuration will not change by itself.
+
+| Code | Cause | Fix |
+| --- | --- | --- |
+| `debezium.encode_not_last` | A processor sits after `debezium.encode` on the path to a destination, including one attached to a destination connector. It would see converter bytes. | Make `debezium.encode` the last processor, normally on the Kafka destination, and move the others before it. |
+| `debezium.encode_condition_unsupported` | The encoder has a `condition`. A record that skipped it would reach Kafka as an ordinary message. | Remove the condition and filter earlier in the pipeline. |
+| `debezium.encode_destination_unsupported` | The destination does not declare `conduit.capability.messages.version` (or declares less than the plan frame version), or the plugin could not be found to check. Without it the destination would write one message where Debezium writes several. | Use a plan-capable destination. The built-in Kafka destination declares it. |
+| `debezium.capability_reserved` | A connector or dead-letter-queue setting uses the reserved `conduit.capability.` prefix, which only a plugin specification may declare. | Remove the setting. |
+| `debezium.dlq_not_halting` | The dead-letter queue window is not size 1 with nack threshold 0. Dead-lettering one event of a key breaks per-key order. | Set `dead-letter-queue.window-size: 1` and `window-nack-threshold: 0` (the defaults). |
+| `debezium.encode_missing` | A source runs in Debezium mode and the pipeline has no `debezium.encode`. | Add the encoder, or set `debezium.enabled: false`. An environment reference in the value is treated as enabled. |
+| `debezium.encode_not_builtin` | A processor named `debezium.encode` resolves to a standalone plugin, which shadows the built-in one for an unprefixed name, or cannot be resolved to the built-in encoder. | Use `builtin:debezium.encode`, and rename or remove any standalone processor called `debezium.encode`. |
+| `debezium.enabled_invalid` | A source's `debezium.enabled` is not a boolean (`yes`, `on`, a typo, empty). An unparsable value would otherwise read as off and skip these checks. | Set it to `true` or `false`. |
+| `debezium.standalone_before_encode` | A standalone processor or source sits before the encoder. Records cross the plugin protocol there, where integers above 2^53 become floats and bytes become base64. | Use built-in processors and the built-in Postgres source before the encoder, or move the processor after it. |
+
+Two requirements are not checked at start. The Kafka destination's `acks` must
+be `all`: the destination refuses to write a message plan otherwise, and fails
+with `KAFKA_ACKS_REQUIRED` on the first plan record. For Avro, the engine's
+schema registry must be a Confluent one: the encoder refuses another type with
+`debezium.registry_not_confluent` on the first Avro record.
+
+### Record-level failures
+
+These come from `debezium.encode` for one record and are deterministic: replaying
+the record fails the same way. With the halting dead-letter queue above, the
+pipeline degrades once with the code instead of looping in `recovering`.
+
+| Code | Meaning | Fix |
+| --- | --- | --- |
+| `debezium.descriptor_missing` | The record has no usable Debezium descriptor, topic or source metadata. | Run `debezium.encode` only on records from the Postgres source in Debezium mode. |
+| `debezium.record_schema_mismatch` | A processor before the encoder changed the record so it no longer matches its descriptor. | Keep processors before the encoder type-preserving, or move them. |
+| `debezium.value_out_of_range` | A value does not fit its declared type. | Fix the data or the source column type. |
+| `debezium.unsupported_type` | The descriptor names a type the encoder cannot serialize. | Check the supported types in the design document. |
+| `debezium.old_key_unavailable` | A primary-key change has no usable old key. | Use `REPLICA IDENTITY FULL`, or keep the key columns in the old tuple. |
+| `debezium.invalid_name` | A schema, field or topic name is not valid for Avro or the registry. | Rename it. |
+| `debezium.operation_unsupported` | A truncate or unknown operation reached the encoder. | Keep `debezium.skipped.operations` at `t` on the source. |
+
+`debezium.registry_unavailable` and `debezium.latest_schema_mismatch` are not on
+that list on purpose. The registry can come back, and an operator can register
+the schema the source now produces, so the pipeline keeps recovering while that
+is fixed. See [pipeline recovery](/docs/using/other-features/pipeline-recovery).
+
+## Logical decoding messages
+
+Debezium writes every `pg_logical_emit_message` message to `<prefix>.message`.
+The source of this version cannot, so in Debezium mode it does not run past one.
+It stops with `debezium.logical_message_unsupported`, which names the message
+prefix and its LSN, and nothing at or after the message is acknowledged. The
+connector's own slot-identity beacons (prefix `conduit.postgres.slot_identity`)
+are never refused.
+
+:::warning The database's disk can fill
+The engine treats the error as recoverable, so the pipeline goes to `recovering`,
+restarts, reads the same message from the WAL, and fails again with backoff.
+While that loops, the replication slot holds back WAL on the database server:
+Postgres keeps every WAL segment from the slot's `restart_lsn` on. Watch it on
+the database, and alert on it and on free disk where `pg_wal` lives:
+
+```sql
+SELECT slot_name, active,
+       pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), restart_lsn)) AS retained_wal
+FROM pg_replication_slots;
+```
+:::
+
+Nothing is lost while it loops: the message and everything after it stay in the
+WAL. Decide first. If anything reads `<prefix>.message`, do not continue: keep
+Debezium for those consumers. If nothing does, set
+`debezium.skipLogicalMessages: "true"` on the source connector and restart the
+pipeline. The source then reads the message again, skips it, and goes on.
+
+The opt-in loses the message. Each skipped message is logged at warn level with
+its prefix, LSN and a running `skipped_total`, and is written nowhere, not to
+`<prefix>.message` and not to a dead-letter queue. The setting stays on until you
+remove it. Before Postgres 14 the server sends no such messages to `pgoutput`, so
+none is refused, and Debezium would not see them either.
+
+## What is not there
+
+- **No initial snapshot (`op: r`) in Debezium mode.** Use `snapshotMode: never`,
+  or resume from an imported Debezium offset (see
+  [Debezium offset import](/docs/using/guides/migrate-kafka-connect#debezium-offset-import)).
+- **No truncate events.** `op: t` is refused with `debezium.operation_unsupported`.
+- **No `<prefix>.transaction` topic and no heartbeats.** With
+  `debezium.provide.transaction.metadata`, each event's `transaction` field is
+  filled.
+- **Incremental snapshots and `signal.*`** are not supported.
+- **`conduit migrate kafka-connect` does not rewrite Debezium connectors to this
+  output yet.** Every migration still carries the blocking `kc.output_shape_differs`
+  note.
+
+## Differences from Debezium that apply today
+
+- The envelope timestamps (`ts_ms`, `ts_us`, `ts_ns`) are the encode wall clock,
+  and the Kafka record timestamp is the send time. `source.version` is the
+  configured emulated version.
+- Incompatible DDL halts at the source's schema-drift policy instead of at the
+  registry.
+- Producer behavior (batching, compression, `acks`) is the Kafka destination's,
+  not the Connect worker's.
+- Delivery is at-least-once. After a crash, the whole set of messages of a
+  change is written again, so consumers can see the first messages twice, and in
+  some replay orders a delete before its tombstone.
+- Avro schema IDs are assigned by the registry in registration order. Messages
+  written against the registry Debezium used reuse its schemas and IDs, so keys
+  keep their partitions. Against an empty registry the IDs, and with them the
+  partition of a key, can differ.
+
+## How it is verified
+
+Against real Debezium captures, not against a reading of its documentation:
+
+- The committed captures from real Debezium 2.7.4 and 3.7.0 (JSON in four
+  settings, and Avro) are rebuilt as the record the source emits and run through
+  the encoder. Key, value, headers and Avro schema IDs must equal the captured
+  bytes.
+- `tests/debezium/diff.sh` runs a real Conduit pipeline on a real Postgres, Kafka
+  and Schema Registry and compares what it wrote with the captures. The
+  [`debezium diff` workflow](https://github.com/ConduitIO/conduit/actions/runs/47707890768)
+  ran it on the connector versions Conduit then pinned, Postgres v0.25.0 and
+  Kafka v0.20.0 (v0.25.1 changes only comments and error text), for Debezium 2.7.4 and 3.7.0 across the JSON and Avro variants, and
+  for logical messages both skipped and refused. All 14 jobs passed. It compares
+  the streaming events; snapshot reads, the transaction topic and logical messages
+  are dropped from the expected side.
+
+## Source settings
+
+All settings below are on the Postgres source and apply only with
+`debezium.enabled: "true"`. Settings marked "only" accept one value in this
+version, and the source refuses any other.
+
+| Setting | Default | Notes |
+| --- | --- | --- |
+| `debezium.enabled` | `false` | Off leaves the connector's output unchanged. |
+| `debezium.compat` | `3.5` | `2.6` or `3.5`. Must match the encoder. |
+| `debezium.topic.prefix` | none | Required when enabled. The first part of every topic name. |
+| `debezium.topic.delimiter` | `.` | |
+| `debezium.version` | the verified release | The `source.version` value. |
+| `debezium.skipLogicalMessages` | `false` | Skips, and loses, logical decoding messages. See above. |
+| `debezium.provide.transaction.metadata` | `false` | Fills each event's `transaction` block. |
+| `debezium.schema.drift` | `evolve` | Only `evolve`: additive changes pass, narrowing ones halt. |
+| `debezium.skipped.operations` | `t` | Only `t`. |
+| `debezium.decimal.handling.mode` | `precise` | Only. |
+| `debezium.time.precision.mode` | `adaptive` | Only. |
+| `debezium.interval.handling.mode` | `numeric` | Only. |
+| `debezium.hstore.handling.mode` | `json` | Only. |
+| `debezium.binary.handling.mode` | `bytes` | Only. |
+| `debezium.money.fraction.digits` | `2` | |
+| `debezium.unavailable.value.placeholder` | `__debezium_unavailable_value` | Written for unchanged TOAST values. |
+
+The Postgres connector page has the full parameter reference, and the encoder's
+settings are on the [`debezium.encode`](/docs/using/processors/builtin/debezium.encode)
+page.
+
+![scarf pixel conduit-site-docs-using-guides](https://static.scarf.sh/a.png?x-pxid=53743422-c614-4e45-acaa-f1f9f604321e)

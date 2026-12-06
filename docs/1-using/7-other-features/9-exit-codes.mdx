@@ -28,6 +28,11 @@ A few examples:
   unreachable).
 - `conduit run` with a listen address already in use → **`3`** (bind-in-use).
 - `conduit run` shut down cleanly with a single `Ctrl+C` → **`0`**.
+- `conduit run --preview.pipeline-arch-v2` that could not drain inside
+  `shutdown.timeout` and stopped the pipelines forcefully → **`1`**, with
+  `code: lifecycle_v2.shutdown_forced`. Before v0.23 this exited `0`. Nothing is
+  lost: unacknowledged records are delivered again on the next start. See
+  [Shutdown](/docs/using/other-features/shutdown).
 
 :::note
 `FailedPrecondition` and `NotFound` are classified as **validation** (`2`), not
