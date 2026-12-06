@@ -95,6 +95,62 @@ sequenceDiagram
 8. Conduit acknowledges the result and the processor can continue retrieving
    the next command.
 
+## Process time limit
+
+Starting with **Conduit v0.23.0**, each `Process` call to a standalone processor
+has a time limit. A processor that hangs or loops inside `Process` no longer
+stalls its pipeline for as long as the pipeline runs.
+
+The limit is the processor setting `sdk.process.timeout`, a Go duration greater
+than zero. The default is `5m`. Like the `sdk.egress.` keys, it is reserved for
+the host: Conduit reads it and does not pass it to the processor.
+
+```yaml
+processors:
+  - id: embed
+    plugin: standalone:my-embedder
+    settings:
+      sdk.process.timeout: 15m
+```
+
+A zero, negative or unparsable value stops the pipeline from starting with the
+error code `processor.invalid_process_timeout` (config path
+`/settings/sdk.process.timeout`). The limit cannot be turned off.
+
+When a call runs past the limit:
+
+1. Conduit terminates the guest and does not call that processor again.
+2. Every record of the call is nacked with the error code `processor.timeout`, so
+   the pipeline's [dead-letter queue](/docs/using/other-features/dead-letter-queue)
+   policy decides what happens to them. With the default DLQ settings nothing is
+   acknowledged and the records are read again after a restart. A batch call
+   cannot say which record hung, so all of them are nacked.
+3. The pipeline stops in the `degraded` state, because the guest's state is
+   unknown. No record is acknowledged without being processed.
+
+Restarting the pipeline gives it a fresh guest. If the processor is only slow
+(for example, a network call on a large batch), raise `sdk.process.timeout`. If
+it hangs, the same record will hang it again: find it in the DLQ, if the DLQ took
+it, and report it to the processor's maintainers.
+
+Only `Process` is bounded. A guest that hangs in `Open` blocks the pipeline
+start. A guest blocked in a host call that Conduit cannot interrupt is released
+when that call returns; the log line reports it with `guest_stopped=false`.
+
+### The cost
+
+To stop a guest that is stuck in a CPU loop, Conduit runs guests on a wazero
+runtime that checks for cancellation (`WithCloseOnContextDone`). That makes guest
+code slower on every call, not only when a limit is hit: about 3x to 5x per
+`Process` call (2.9x to 5.3x across the measurements taken when this shipped, Go
+benchmarks on a developer laptop, batches of 1 to 1000 records). That was not a
+[benchi](https://github.com/ConduitIO/benchi) run and was not measured on a
+realistic pipeline, where network and connector time usually dominate. The
+numbers are in the
+[design document](https://github.com/ConduitIO/conduit/blob/main/docs/design-documents/20261202-wasm-process-timeout.md),
+and the runbook is
+[processor-timeout.md](https://github.com/ConduitIO/conduit/blob/main/docs/operations/processor-timeout.md).
+
 ## Host functions
 
 Conduit exposes a module named `conduit` with host functions, that allow the
