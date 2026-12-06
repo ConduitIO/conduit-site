@@ -160,8 +160,8 @@ const config: Config = {
       copyright: `Copyright © ${new Date().getFullYear()} Meroxa, Inc.`,
     },
     announcementBar: {
-      id: 'announcement-bar-0-22-0', // increment on change
-      content: `Conduit v0.22.0 is out. <a class='cta' href='/changelog/2026-11-25-conduit-0-22-0-release' target='_blank' rel='noreferrer noopener'>Read the release post</a>.`,
+      id: 'announcement-bar-0-22-2', // increment on change
+      content: `Conduit v0.22.2 is out. <a class='cta' href='https://github.com/ConduitIO/conduit/releases/tag/v0.22.2' target='_blank' rel='noreferrer noopener'>Read the release post</a>.`,
       isCloseable: true,
     },
     colorMode: {
