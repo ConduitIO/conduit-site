@@ -10,7 +10,7 @@ tags: [conduit, release, conduit-release]
 <!--truncate-->
 
 {/* TODO at the tag: S3 connector v0.14.0 is tagged but not bundled in Conduit yet. Add it here only if it is bundled by the cut. */}
-{/* TODO at the tag: add the integer-precision refusal (#3674) and the Wait fix (#3679) only if they have merged. */}
+{/* TODO at the tag: add the Wait fix (#3679) only if it has merged. */}
 {/* TODO at the tag: if ConduitIO/conduit#3686 has merged, migrate writes Debezium Postgres connectors in Debezium-compatible output mode: rewrite the last paragraph of "Debezium-compatible output for Postgres". If #3685 has merged, add that `conduit generate` writes plain connector-to-connector pipelines only and refuses requests to remove or mask data (`generate.sensitive_intent_unsupported`). If Postgres connector v0.25.2 is bundled, add its unverifiable-slot refusal to "Fail-closed refusals". */}
 
 ### The Kafka Connect REST API
@@ -59,7 +59,7 @@ See [Debezium-compatible output for Postgres](/docs/using/guides/debezium-compat
 
 - **Fail-closed refusals.** Conduit stops with a coded error where it cannot tell that continuing is safe: a state store that does not commit durably, a config change that would reset a source position, an unbounded Kafka mirror retry loop, a Debezium offset import without a delivery confirmation.
 - **`shutdown.timeout`.** The shutdown budget is one setting, default 30 seconds, shared by the drain and the API servers. Raise it, and your supervisor's stop timeout, for a pipeline whose healthy drain takes longer. See [Shutdown](/docs/using/other-features/shutdown).
-- **Race and crash fixes.** Concurrent config writes on one pipeline now take a per-pipeline lock and a conflicting write is refused with `orchestrator.pipeline_config_busy` instead of leaving an orphan. Instance maps are locked and API reads of pipelines, connectors and processors take a snapshot, a failed commit no longer panics, a processor panic fails the record instead of the process, and a slow-acking source no longer grows memory without limit.
+- **Race and crash fixes.** Concurrent config writes on one pipeline now take a per-pipeline lock and a conflicting write is refused with `orchestrator.pipeline_config_busy` instead of leaving an orphan. Instance maps are locked and API reads of pipelines, connectors and processors take a snapshot, a failed commit no longer panics, a processor panic fails the record instead of the process, an integer a protocol v1 or v2 connector cannot carry exactly is refused per record with `plugin.integer_not_representable` instead of restarting the pipeline without end, and a slow-acking source no longer grows memory without limit.
 
 ### Before you upgrade
 
