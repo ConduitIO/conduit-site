@@ -37,7 +37,8 @@ Shipped in v0.23:
 - [x] A bounded poison-record loop
       (`pipelines.error-recovery.max-same-record-retries`), a bounded source ack
       backlog, and a configurable shutdown budget (`shutdown.timeout`)
-- [x] A panicking processor fails the record instead of the process, and a
+- [x] A panicking processor degrades its pipeline instead of ending the Conduit
+      process, and a
       standalone processor's `Process` call has a time limit
 
 Planned and not in v0.23 (an item that misses a release moves to the next one):

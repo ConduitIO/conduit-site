@@ -89,7 +89,8 @@ A request is refused, never accepted and run as something else:
 | `kc.rest.translation_blocked` | 400 | The translation has a blocking finding. The first three findings are in `message`, and every finding (code, config path, reason, fix) is in `report`. |
 | `kc.rest.literal_secret` | 400 | A secret key holds the secret itself. Use a config-provider reference, such as `${file:/path/to/secrets.properties:password}`. |
 | `kc.rest.hidden_value` | 400 | A value is `[hidden]` and there is no stored value to keep. Send the real value as a config-provider reference. |
-| `kc.rest.connector_class_missing`, `kc.rest.name_invalid` | 400 | The config has no `connector.class`, or the name is empty, over 100 characters, has no letter or digit, or maps to a pipeline that belongs to another connector. |
+| `kc.rest.connector_class_missing` | 400 | The config has no `connector.class`. |
+| `kc.rest.name_invalid` | 400 or 409 | `400` when the name is empty, over 100 characters, or has no letter or digit. `409` when the name maps to a pipeline that already exists and belongs to another connector (`A_b` and `a-b` both become `kc-a-b`); choose a name that differs by more than case and punctuation. |
 
 There is no way to accept a gap through REST. Run `conduit migrate
 kafka-connect --accept-gaps` and provision the result instead. **Most real
@@ -145,9 +146,9 @@ deleted normally (`204`) in both modes.
 In either mode, the header `X-Conduit-Discard-Offsets: true` deletes the pipeline
 and its position. The answer carries `Warning: 299 conduit "offsets discarded"`.
 
-**Strimzi and the Terraform provider cannot send that header**, so in `refuse`
-mode they cannot delete a connector that has run. Use `soft` for them. For
-Strimzi it is worse than a failed call: a `KafkaConnector` has no finalizer, so
+**The Terraform provider cannot send that header**, so in `refuse` mode it
+cannot delete a connector that has run; use `soft` for it. Strimzi is not
+supported, and this is one reason: a `KafkaConnector` has no finalizer, so
 deleting the resource removes it from Kubernetes at once, the operator keeps
 sending `DELETE` and getting `409`, and the pipeline keeps running with no
 resource describing it. No data is lost or duplicated, but the intent (stop it)
