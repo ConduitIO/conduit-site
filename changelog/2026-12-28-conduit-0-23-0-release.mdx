@@ -1,0 +1,87 @@
+---
+slug: '2026-12-28-conduit-0-23-0-release'
+title: Conduit v0.23.0 release
+draft: false
+tags: [conduit, release, conduit-release]
+---
+
+[Conduit v0.23.0](https://github.com/ConduitIO/conduit/releases/tag/v0.23.0) is the release for teams that run Kafka Connect and want to stop. Conduit now answers the Kafka Connect REST API, translates your connector configs and transforms into pipelines, lints and diffs configs offline, and writes Debezium-compatible change events from a Postgres source. **Several changes refuse a configuration Conduit used to accept**, each with a coded error and a fix, so read the upgrade section before you upgrade.
+
+<!--truncate-->
+
+{/* TODO at the tag: S3 connector v0.14.0 is tagged but not bundled in Conduit yet. Add it here only if it is bundled by the cut. */}
+{/* TODO at the tag: add the integer-precision refusal (#3674), snapshot reads of pipeline instances (#3678) and the Wait fix (#3679) only if they have merged. */}
+
+### The Kafka Connect REST API
+
+Start Conduit with `--api.kafka-connect.address` and it serves the Kafka Connect REST API on its own port, off by default. Tools that already speak to a Connect worker, such as Kafka UI and the Kafka Connect Terraform provider, can read connectors and now manage them:
+
+- `POST /connectors` and `PUT /connectors/{name}/config` translate the config with the same rules as `conduit migrate kafka-connect` and create or update one pipeline, `kc-<name>`. The Conduit API and CLI show it like any other pipeline.
+- Pause, resume, stop, restart and `DELETE` work too.
+- A request Conduit cannot honor exactly is refused, never run as something else: an unsupported connector class gets `kc.connector_class_unsupported`, a blocking translation gets `kc.rest.translation_blocked` with every finding listed, and a plain-text secret gets `kc.rest.literal_secret`.
+
+The limit: many real connector classes are still blocked through REST, because `migrate` does not reproduce their converters or output shape yet. Run `conduit migrate kafka-connect` for those and read its report.
+
+Kafka Connect keeps a deleted connector's offsets; Conduit deletes a pipeline's position with the pipeline, so a connector created again would deliver every row again. `--api.kafka-connect.delete-mode` picks the behavior. The default, `refuse`, answers `409` with `kc.rest.delete_discards_offsets` and changes nothing. `soft` stops the pipeline, keeps its position and hides the connector, and creating it again with an identical config resumes it. Send `X-Conduit-Discard-Offsets: true` to delete the position for real.
+
+See [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api).
+
+### `conduit migrate kafka-connect`
+
+The migration command gained what decides whether a real config survives:
+
+- **Transform translation.** `Filter` (with the `TopicNameMatches` and `HasHeaderKey` predicates), `RegexRouter`, `ReplaceField`, `ExtractNewRecordState`, `ExtractField$Value`, `InsertField$Value`, `ValueToKey` and `HoistField$Value` become processors. Each translation is diffed against a Kafka Connect run, for the classes where that was verified: the Debezium Postgres source, the Kafka sink and the Kafka mirror source. Anything else is refused with a code.
+- **More connector classes.** Debezium MySQL, the Confluent JDBC source and sink, and the Confluent Elasticsearch sink now have rules. Unknown keys stay blocking.
+- **MirrorMaker.** A `MirrorSourceConnector` migrates to Kafka mirror settings that keep each record's partition, headers and timestamp.
+- **The compatibility report.** `migrate` never drops config it cannot translate. Each key is reported as translated, approximated, ignored or blocking, and blocking entries make the command exit 2 and write the pipeline `stopped`. Accepting a refused transform chain takes `--accept-gaps --accept-gap-code <code>`, per code.
+- **Debezium offsets, planning only.** `--import-offset --dry-run` reads a Debezium Postgres connector's offset and reports where the pipeline would resume and how many records could be delivered twice. It writes nothing; the cutover has no CLI flag yet.
+
+See [Migrating from Kafka Connect](/docs/using/guides/migrate-kafka-connect).
+
+### `kc lint` and `kc diff`
+
+Two offline commands over connector configs, both with `--json` and matching MCP tools. `conduit kc lint` runs 16 rules, among them plaintext secrets, `errors.tolerance=all` without a dead-letter queue and Debezium settings that lose events. Each finding has a `kc.lint.<rule>` code, a config path and a suggestion. `conduit kc diff` compares two versions of a config key by key and classifies each change. It prints values only for keys that cannot hold a credential.
+
+See [Lint and diff Kafka Connect configs](/docs/using/guides/kafka-connect-lint-and-diff).
+
+### Debezium-compatible output for Postgres
+
+If consumers read Debezium topics, they should not have to change. A Postgres source in Debezium mode, the new built-in `debezium.encode` processor and the Kafka destination write the events Debezium Postgres writes: topics, keys, envelope, Schema Registry subjects and tombstones, with the JSON and Confluent Avro converters.
+
+We checked this end to end rather than by reading the spec. A CI run put the built-in Postgres source, `debezium.encode` and the Kafka destination in front of a real Postgres, Kafka and Schema Registry and compared the output with goldens captured from real Debezium 2.7.4 and 3.7.0. All 14 jobs passed, across JSON and Avro variants ([run 47707890768](https://github.com/ConduitIO/conduit/actions/runs/47707890768)). That run used Postgres connector v0.25.0 and Kafka connector v0.20.0; the bundled Postgres connector is v0.25.1, which changes text only.
+
+The edges are written down: no initial snapshot in Debezium mode, no truncate events, no transaction topic, no heartbeats, and `migrate kafka-connect` does not rewrite Debezium connectors to this output yet. Where Conduit cannot match Debezium it stops with a coded error; it does not write an approximation.
+
+See [Debezium-compatible output for Postgres](/docs/using/guides/debezium-compatible-output).
+
+### Safety work
+
+- **Fail-closed refusals.** Conduit stops with a coded error where it cannot tell that continuing is safe: a state store that does not commit durably, a config change that would reset a source position, an unbounded Kafka mirror retry loop, a Debezium offset import without a delivery confirmation.
+- **`shutdown.timeout`.** The shutdown budget is one setting, default 30 seconds, shared by the drain and the API servers. Raise it, and your supervisor's stop timeout, for a pipeline whose healthy drain takes longer. See [Shutdown](/docs/using/other-features/shutdown).
+- **Race and crash fixes.** Concurrent config writes on one pipeline now take a per-pipeline lock and a conflicting write is refused with `orchestrator.pipeline_config_busy` instead of leaving an orphan. Instance maps are locked, a failed commit no longer panics, a processor panic fails the record instead of the process, and a slow-acking source no longer grows memory without limit.
+
+### Before you upgrade
+
+Read the [full release notes](https://github.com/ConduitIO/conduit/blob/v0.23.0/docs/releases/v0.23.0.md). The changes most likely to stop a pipeline that ran yesterday:
+
+- **Kafka `mirror` pipelines are refused** with `KAFKA_MIRROR_RECOVERY_UNBOUNDED` until you set `pipelines.error-recovery.max-same-record-retries` to 1 or more. With the default of -1, a produce error replays and re-produces the same batch without end, adding duplicates.
+- **A Postgres source with `logrepl.import.debeziumOffset` is refused** with `postgres.import.delivery_unconfirmed` unless you also set `logrepl.import.debeziumOffset.confirmNoSkippedRecords: true`. Set it only after checking the Debezium and broker settings the connector docs list.
+- **Connector settings starting with `conduit.` are reserved.** Such a setting is refused with `connector.reserved_setting`.
+- **`migrate` no longer accepts a refused transform chain on `--accept-gaps` alone.** Pass `--accept-gap-code` for each code.
+- **With `--preview.pipeline-arch-v2`, a forced stop at shutdown exits 1** with `lifecycle_v2.shutdown_forced`. It used to exit 0. Nothing is acked in a forced stop, so unacknowledged records are delivered again on the next start.
+- From v0.22.0 or v0.22.1, the refusals from the v0.22 patch releases apply too (durable state store, `provisioning.position_reset_refused`).
+
+### The classic engine is deprecated
+
+Conduit has two pipeline engines. The classic engine is the default today. arch-v2, behind `--preview.pipeline-arch-v2`, is where Conduit is going.
+
+| Release | What changes |
+| --- | --- |
+| v0.23 (this release) | Nothing changes in how pipelines run. Conduit logs `conduit.classic_engine_deprecated` at startup when the classic engine runs, and `conduit doctor` reports it |
+| v0.24 | arch-v2 becomes the default. A hidden fallback to the classic engine stays for this release only |
+| v0.25 | The classic engine and the fallback are removed |
+| v0.26 | `--preview.pipeline-arch-v2` is removed. Starting Conduit with it fails |
+
+Run your pipelines with `--preview.pipeline-arch-v2` in a test environment now. Processor `workers` is ignored there, and changing a processor on a running pipeline restarts the pipeline. See [Classic engine deprecation](/docs/using/other-features/classic-engine-deprecation).
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
