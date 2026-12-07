@@ -10,17 +10,18 @@ tags: [conduit, release, conduit-release]
 <!--truncate-->
 
 {/* TODO at the tag: S3 connector v0.14.0 is tagged but not bundled in Conduit yet. Add it here only if it is bundled by the cut. */}
-{/* TODO at the tag: add the integer-precision refusal (#3674), snapshot reads of pipeline instances (#3678) and the Wait fix (#3679) only if they have merged. */}
+{/* TODO at the tag: add the integer-precision refusal (#3674) and the Wait fix (#3679) only if they have merged. */}
+{/* TODO at the tag: if ConduitIO/conduit#3686 has merged, migrate writes Debezium Postgres connectors in Debezium-compatible output mode: rewrite the last paragraph of "Debezium-compatible output for Postgres". If #3685 has merged, add that `conduit generate` writes plain connector-to-connector pipelines only and refuses requests to remove or mask data (`generate.sensitive_intent_unsupported`). If Postgres connector v0.25.2 is bundled, add its unverifiable-slot refusal to "Fail-closed refusals". */}
 
 ### The Kafka Connect REST API
 
-Start Conduit with `--api.kafka-connect.address` and it serves the Kafka Connect REST API on its own port, off by default. Tools that already speak to a Connect worker, such as Kafka UI and the Kafka Connect Terraform provider, can read connectors and now manage them:
+Start Conduit with `--api.kafka-connect.address` and it serves the Kafka Connect REST API on its own port, off by default. Tools that already speak to a Connect worker, such as Kafka UI and the Kafka Connect Terraform provider, can read connectors through it. Creating connectors is served too, but no real connector class can be created yet:
 
-- `POST /connectors` and `PUT /connectors/{name}/config` translate the config with the same rules as `conduit migrate kafka-connect` and create or update one pipeline, `kc-<name>`. The Conduit API and CLI show it like any other pipeline.
-- Pause, resume, stop, restart and `DELETE` work too.
+- `POST /connectors` and `PUT /connectors/{name}/config` translate the config with the same rules as `conduit migrate kafka-connect` and, only when the translation has no blocking finding, create or update one pipeline, `kc-<name>`. The Conduit API and CLI show it like any other pipeline.
+- Pause, resume, stop, restart and `DELETE` are served too.
 - A request Conduit cannot honor exactly is refused, never run as something else: an unsupported connector class gets `kc.connector_class_unsupported`, a blocking translation gets `kc.rest.translation_blocked` with every finding listed, and a plain-text secret gets `kc.rest.literal_secret`.
 
-The limit: many real connector classes are still blocked through REST, because `migrate` does not reproduce their converters or output shape yet. Run `conduit migrate kafka-connect` for those and read its report.
+The limit: no real connector class is accepted today. Every class the API lists carries a blocking finding that no config removes, and there is no way to accept a gap through REST. Of the 96 real connector configs in our migration test corpus, none creates a connector. Run `conduit migrate kafka-connect`, read its report, and write the pipeline with `--accept-gaps`.
 
 Kafka Connect keeps a deleted connector's offsets; Conduit deletes a pipeline's position with the pipeline, so a connector created again would deliver every row again. `--api.kafka-connect.delete-mode` picks the behavior. The default, `refuse`, answers `409` with `kc.rest.delete_discards_offsets` and changes nothing. `soft` stops the pipeline, keeps its position and hides the connector, and creating it again with an identical config resumes it. Send `X-Conduit-Discard-Offsets: true` to delete the position for real. The Terraform provider cannot send that header in any mode, so with the default `refuse` it cannot delete a connector that has run; use `soft` for it.
 
@@ -58,7 +59,7 @@ See [Debezium-compatible output for Postgres](/docs/using/guides/debezium-compat
 
 - **Fail-closed refusals.** Conduit stops with a coded error where it cannot tell that continuing is safe: a state store that does not commit durably, a config change that would reset a source position, an unbounded Kafka mirror retry loop, a Debezium offset import without a delivery confirmation.
 - **`shutdown.timeout`.** The shutdown budget is one setting, default 30 seconds, shared by the drain and the API servers. Raise it, and your supervisor's stop timeout, for a pipeline whose healthy drain takes longer. See [Shutdown](/docs/using/other-features/shutdown).
-- **Race and crash fixes.** Concurrent config writes on one pipeline now take a per-pipeline lock and a conflicting write is refused with `orchestrator.pipeline_config_busy` instead of leaving an orphan. Instance maps are locked, a failed commit no longer panics, a processor panic fails the record instead of the process, and a slow-acking source no longer grows memory without limit.
+- **Race and crash fixes.** Concurrent config writes on one pipeline now take a per-pipeline lock and a conflicting write is refused with `orchestrator.pipeline_config_busy` instead of leaving an orphan. Instance maps are locked and API reads of pipelines, connectors and processors take a snapshot, a failed commit no longer panics, a processor panic fails the record instead of the process, and a slow-acking source no longer grows memory without limit.
 
 ### Before you upgrade
 
