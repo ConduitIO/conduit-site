@@ -33,7 +33,7 @@ find out in the middle of a cutover.
 | Read Debezium's committed offset (`--import-offset --dry-run`) | Works, read-only. |
 | Import that offset into a pipeline | Not available as a procedure. The setting exists, but no command writes it, and its `identity` block comes from the cutover command, which is not merged. Part 5 shows the refusal you get. Tracking: the [design](https://github.com/ConduitIO/conduit/pull/3614), [#3615](https://github.com/ConduitIO/conduit/issues/3615), [#3617](https://github.com/ConduitIO/conduit/issues/3617), [#3618](https://github.com/ConduitIO/conduit/issues/3618) and [#3562](https://github.com/ConduitIO/conduit/pull/3562). |
 | Cutover | By hand, as the overlap handoff of that design. Part 7 does it and checks the result. The guards the command will add are listed there as things you check yourself. |
-| Kafka Connect REST API on Conduit | List, status and plugin reads work. Creating a connector was refused for every real class tried (Part 9). |
+| Kafka Connect REST API on Conduit | List, status and plugin reads work. Creating a connector is refused for every real class: none of the 96 real connector configs in Conduit's migration test corpus creates one ([#3687](https://github.com/ConduitIO/conduit/pull/3687)). Part 9 shows the refusal. |
 
 ## Before you start
 
@@ -328,7 +328,10 @@ can do it first or after the move. The three `info` findings are context:
 
 The full rule list is in [Lint and diff](/docs/using/guides/kafka-connect-lint-and-diff#lint).
 `--for-cutover` raises two Debezium Postgres rules to errors (`postgres_slot_drop_on_stop`,
-`postgres_lsn_flush_mode`). They did not fire for this connector.
+`postgres_lsn_flush_mode`). They did not fire for this connector. Conduit built after the lab
+commit adds a third, `postgres_slot_advance_on_start`
+([#3562](https://github.com/ConduitIO/conduit/pull/3562)); this connector sets none of the keys it
+checks (`offset.mismatch.strategy`, `slot.seek.to.known.offset.on.start`).
 
 ## 4. Read the migration report
 
@@ -1082,8 +1085,9 @@ curl -s -w ' HTTP %{http_code}\n' $K/connectors/shop-cdc
  HTTP 404
 ```
 
-The connector classes it accepts are the classes `migrate` translates. Create is refused
-whenever the translation blocks, and the first thing it refuses is a literal secret:
+`GET /connector-plugins` lists the classes `migrate` has rules for, not the classes a create
+accepts. A create is accepted only when the translation has no blocking finding, and the first
+thing it refuses is a literal secret:
 
 ```shell
 curl -s -X POST -H 'Content-Type: application/json' $K/connectors -d @kc/shop-cdc.json
@@ -1111,8 +1115,12 @@ config.value.converter [kc.key_unsupported]: This converter is not translated by
 
 I tried one connector of each of four classes: Debezium Postgres, the Confluent JDBC sink, the
 Elasticsearch sink and a `MirrorSourceConnector`. All four were refused with
-`kc.rest.translation_blocked`. There is no way to accept a gap through REST. So today the REST
-API is a way to point read-only tooling at Conduit, not a way to create real connectors.
+`kc.rest.translation_blocked`. That is not particular to these four: every class the API lists
+carries a blocking finding that no config removes, and none of the 96 real connector configs in
+Conduit's migration test corpus creates a connector
+([#3687](https://github.com/ConduitIO/conduit/pull/3687)). There is no way to accept a gap
+through REST. So today the REST API is a way to point read-only tooling at Conduit, not a way to
+create real connectors.
 
 Because no real connector could be created, I could not exercise `DELETE`. The default is
 `--api.kafka-connect.delete-mode refuse`: a connector that has run answers `409`
