@@ -40,7 +40,7 @@ jobs:
     env:
       GITHUB_TOKEN: ${{ github.token }}
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # The script's own tests, first. The patterns are anchored so that the
       # install page's statements about the past ("From v0.20.0, release
