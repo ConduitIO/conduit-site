@@ -32,7 +32,8 @@ Shipped in v0.23:
       transaction topic and heartbeats. See
       [Debezium-compatible output](/docs/using/guides/debezium-compatible-output)
 - [x] A Kafka Connect REST API listener, so Kafka UI and the Terraform provider
-      work against Conduit. See
+      can read connectors from Conduit. Creating a real connector through it is
+      refused until `migrate` translates its class with no blocking finding. See
       [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api)
 - [x] A bounded poison-record loop
       (`pipelines.error-recovery.max-same-record-retries`), a bounded source ack

@@ -222,8 +222,17 @@ Turns a plain-language description into a pipeline configuration file. Every can
 checked with the offline validate engine (including that each referenced plugin exists) and
 with a deterministic intent check before it is shown or written; failures are retried with the
 findings, up to `--max-retries`. It never deploys: it writes a file, and deploying it is the
-usual `conduit pipelines deploy` step. Preview in v0.20: it picks connectors reliably but often
-leaves out requested processor steps, so review what it writes.
+usual `conduit pipelines deploy` step.
+
+{/* verify at merge: ConduitIO/conduit#3685 */}
+It writes plain connector-to-connector pipelines only. A request with a word outside its
+vocabulary (any request to remove, mask, filter or transform data), a pipeline with a processor
+other than the unwrap, JSON and Avro format processors, or a connector setting outside a short
+list of connection, table, topic and path settings is refused with
+`generate.sensitive_intent_unsupported` (exit 2). Every success says that records are copied
+unchanged; `--json` carries `result.recordsUnchanged` and `result.notice`. To remove a field or
+filter rows, generate the plain pipeline, add the processor by hand and run
+`conduit pipelines validate`.
 
 Needs a provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama server
 (`OLLAMA_HOST`, default `http://localhost:11434`). With more than one available, choose with
@@ -241,7 +250,7 @@ Needs a provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama serve
 
 ```shell
 conduit generate "read from postgres and write new rows to s3 as json"
-conduit generate "stream orders from postgres into kafka, only orders over 100" --out orders.yaml
+conduit generate "stream the orders table from postgres into kafka" --out orders.yaml
 conduit generate "sync kafka into postgres" --provider anthropic --json
 ```
 

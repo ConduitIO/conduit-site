@@ -5,7 +5,8 @@ title: "Kafka Connect REST API"
 Conduit can serve the part of the Kafka Connect REST API that the Kafka Connect
 Terraform provider and Kafka UI call, so those tools keep working when the
 runtime behind them is Conduit. A connector created through it becomes an
-ordinary Conduit pipeline.
+ordinary Conduit pipeline, but no real connector class can be created through
+it yet: see [Creating and changing a connector](#creating-and-changing-a-connector).
 
 It is off by default, and it never shares the HTTP API's port. Strimzi
 `KafkaConnector` resources are **not** supported: Strimzi reconciles a
@@ -58,8 +59,8 @@ returned as sent.
 | Conduit extras | `GET /conduit/connectors?state=deleted` or `orphaned`, `GET /conduit/connectors/{name}/report`, `DELETE /conduit/connectors/{name}/retained` |
 
 `GET /connector-plugins` lists the connector classes `conduit migrate
-kafka-connect` can translate: a class that is listed is a class that is
-accepted. A connector has exactly one task, because Conduit runs one source or
+kafka-connect` has rules for. A class that is listed is not a class a create
+accepts; see below. A connector has exactly one task, because Conduit runs one source or
 one destination per pipeline.
 
 Errors use Kafka Connect's body, `{"error_code": 404, "message": "..."}`.
@@ -74,7 +75,7 @@ These Kafka Connect endpoints are not served and answer `501` with
 
 `POST /connectors` and `PUT /connectors/{name}/config` translate the config with
 the rules of [`conduit migrate kafka-connect`](/docs/using/guides/migrate-kafka-connect)
-and create or update one pipeline, `kc-<name>` (the name lowercased, runs of
+and, only when the translation has no blocking finding, create or update one pipeline, `kc-<name>` (the name lowercased, runs of
 other characters as one dash). The Conduit API and CLI show that pipeline like
 any other. Status codes are Kafka Connect's: `201` with a `Location` header for
 a create (a `PUT` of an unknown name creates), `200` for an update, and `409`
@@ -93,10 +94,26 @@ A request is refused, never accepted and run as something else:
 | `kc.rest.name_invalid` | 400 or 409 | `400` when the name is empty, over 100 characters, or has no letter or digit. `409` when the name maps to a pipeline that already exists and belongs to another connector (`A_b` and `a-b` both become `kc-a-b`); choose a name that differs by more than case and punctuation. |
 
 There is no way to accept a gap through REST. Run `conduit migrate
-kafka-connect --accept-gaps` and provision the result instead. **Most real
-connector classes are blocked today**, because `migrate` does not reproduce
-their converters or output shape yet; run `conduit migrate kafka-connect` on the
-same config to see the same findings as a report.
+kafka-connect --accept-gaps` and provision the result instead.
+
+**No real connector class is accepted today.** Every class `GET
+/connector-plugins` lists carries a blocking finding that no config removes, so
+each create is refused with `kc.rest.translation_blocked` (a config with a plain
+secret meets `kc.rest.literal_secret` first). Of the 96 real connector configs in
+Conduit's migration test corpus, none creates a connector.
+
+| Class | Blocked by, whatever the config says |
+| --- | --- |
+| `io.debezium.connector.postgresql.PostgresConnector` | Its migration's blocking findings: the output shape and the converters today; where the pipeline starts and the Debezium version once Debezium-mode migration lands. |
+| `io.debezium.connector.mysql.MySqlConnector` | `kc.output_shape_differs`: NULL and DECIMAL values are coerced. |
+| `io.confluent.connect.jdbc.JdbcSourceConnector` | `kc.output_shape_differs`: the pipeline writes OpenCDC records, not the connector's flat rows. |
+| `io.confluent.connect.jdbc.JdbcSinkConnector` | `kc.default_differs`, `kc.delivery_semantics_differ`: how a tombstone, a key change and `pk.mode=none` are written. Every combination of its modes is refused. |
+| `io.confluent.connect.elasticsearch.ElasticsearchSinkConnector` | `kc.setting_required`: the cluster version, which no Kafka Connect key states. |
+| `io.confluent.connect.s3.S3SinkConnector` | `kc.output_shape_differs`: object names and layout. |
+| `org.apache.kafka.connect.mirror.MirrorSourceConnector` | `kc.offsets_not_migrated`, `kc.output_shape_differs`. |
+
+Run `conduit migrate kafka-connect` on the same config to see the same findings
+as a report, and `--accept-gaps` to write the pipeline.
 
 An update of a running connector is one atomic change. The pipeline is stopped
 and waited for (in-flight records drained, positions saved), the new config is
