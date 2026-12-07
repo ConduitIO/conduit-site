@@ -22,7 +22,7 @@ Start Conduit with `--api.kafka-connect.address` and it serves the Kafka Connect
 
 The limit: many real connector classes are still blocked through REST, because `migrate` does not reproduce their converters or output shape yet. Run `conduit migrate kafka-connect` for those and read its report.
 
-Kafka Connect keeps a deleted connector's offsets; Conduit deletes a pipeline's position with the pipeline, so a connector created again would deliver every row again. `--api.kafka-connect.delete-mode` picks the behavior. The default, `refuse`, answers `409` with `kc.rest.delete_discards_offsets` and changes nothing. `soft` stops the pipeline, keeps its position and hides the connector, and creating it again with an identical config resumes it. Send `X-Conduit-Discard-Offsets: true` to delete the position for real. With the default `refuse`, the Terraform provider cannot send that header, so it needs `soft` to delete a connector that has run.
+Kafka Connect keeps a deleted connector's offsets; Conduit deletes a pipeline's position with the pipeline, so a connector created again would deliver every row again. `--api.kafka-connect.delete-mode` picks the behavior. The default, `refuse`, answers `409` with `kc.rest.delete_discards_offsets` and changes nothing. `soft` stops the pipeline, keeps its position and hides the connector, and creating it again with an identical config resumes it. Send `X-Conduit-Discard-Offsets: true` to delete the position for real. The Terraform provider cannot send that header in any mode, so with the default `refuse` it cannot delete a connector that has run; use `soft` for it.
 
 See [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api).
 
