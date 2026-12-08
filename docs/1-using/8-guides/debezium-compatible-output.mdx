@@ -75,7 +75,7 @@ Debezium.
 Built-in connector versions: the Debezium mode is in the built-in Postgres
 connector from v0.25.0, and the message plans the Kafka destination needs are in
 the built-in Kafka connector from v0.20.0. Conduit v0.23 bundles Postgres
-v0.25.1 and Kafka v0.20.0.
+v0.25.2 and Kafka v0.20.1.
 
 ## Debezium versions
 
@@ -199,6 +199,12 @@ none is refused, and Debezium would not see them either.
   or resume from an imported Debezium offset (see
   [Debezium offset import](/docs/using/guides/migrate-kafka-connect#debezium-offset-import)).
 - **No truncate events.** `op: t` is refused with `debezium.operation_unsupported`.
+  From Postgres connector v0.25.2 a `TRUNCATE` also stops the source with
+  `postgres.source.truncate_refused`, in Debezium mode too:
+  `debezium.skipped.operations=t` means no truncate event is emitted, not that the
+  `TRUNCATE` is skipped. A pipeline that relied on Debezium's default of skipping
+  truncates sets `logrepl.allowTruncateSkip: true`; the truncated rows then stay at
+  the destination.
 - **No `<prefix>.transaction` topic and no heartbeats.** With
   `debezium.provide.transaction.metadata`, each event's `transaction` field is
   filled.
@@ -236,7 +242,8 @@ Against real Debezium captures, not against a reading of its documentation:
   and Schema Registry and compares what it wrote with the captures. The
   [`debezium diff` workflow](https://github.com/ConduitIO/conduit/actions/runs/47707890768)
   ran it on the connector versions Conduit then pinned, Postgres v0.25.0 and
-  Kafka v0.20.0 (v0.25.1 changes only comments and error text), for Debezium 2.7.4 and 3.7.0 across the JSON and Avro variants, and
+  Kafka v0.20.0 (v0.25.1 changes only comments and error text; v0.25.2 stops at a
+  `TRUNCATE`, so the workflow's pipeline now sets `logrepl.allowTruncateSkip: true`), for Debezium 2.7.4 and 3.7.0 across the JSON and Avro variants, and
   for logical messages both skipped and refused. All 14 jobs passed. It compares
   the streaming events; snapshot reads, the transaction topic and logical messages
   are dropped from the expected side.
