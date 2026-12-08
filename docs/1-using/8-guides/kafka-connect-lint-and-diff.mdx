@@ -42,6 +42,7 @@ error.
 | `kc.lint.kip1188_override_risk` | warning, info | See below. |
 | `kc.lint.postgres_slot_drop_on_stop` | warning, error with `--for-cutover` | Debezium drops its replication slot on stop. |
 | `kc.lint.postgres_lsn_flush_mode` | warning, error with `--for-cutover` | The connector does not own the confirmed LSN. |
+| `kc.lint.postgres_slot_advance_on_start` | warning, error with `--for-cutover` | `offset.mismatch.strategy` is `trust_offset`, `trust_greater_lsn` or `trust_slot`, or `slot.seek.to.known.offset.on.start=true`: Debezium advances its slot or moves its offset forward on start, so going back to it after a cutover would skip changes. Set `offset.mismatch.strategy` to `no_validation` (or remove it) and `slot.seek.to.known.offset.on.start=false`. |
 | `kc.lint.dbz_event_processing_drops` | warning | `warn` or `skip` drops events that fail processing. |
 | `kc.lint.json_schemas_enabled` | info | `JsonConverter` with `schemas.enable=true`. |
 | `kc.lint.class_unchecked` | info | The class has no rule data, so key-level rules did not run. |
