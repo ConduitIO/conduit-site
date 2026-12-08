@@ -224,14 +224,28 @@ with a deterministic intent check before it is shown or written; failures are re
 findings, up to `--max-retries`. It never deploys: it writes a file, and deploying it is the
 usual `conduit pipelines deploy` step.
 
-{/* verify at merge: ConduitIO/conduit#3685 */}
-It writes plain connector-to-connector pipelines only. A request with a word outside its
-vocabulary (any request to remove, mask, filter or transform data), a pipeline with a processor
-other than the unwrap, JSON and Avro format processors, or a connector setting outside a short
-list of connection, table, topic and path settings is refused with
-`generate.sensitive_intent_unsupported` (exit 2). Every success says that records are copied
-unchanged; `--json` carries `result.recordsUnchanged` and `result.notice`. To remove a field or
-filter rows, generate the plain pipeline, add the processor by hand and run
+It writes plain connector-to-connector pipelines only, and accepts one request shape, in
+English:
+
+```text
+<verb> [all] [<noun>] from <connector> [<name>] to <connector> [<name>]
+```
+
+`<verb>` is `copy`, `move`, `sync`, `send`, `stream`, `replicate`, `archive` or `backup`;
+`<noun>` is `data`, `records`, `rows`, `events`, `messages`, `objects`, `files` or `changes`;
+`<connector>` is a built-in connector or an alias such as `pg`; `<name>` is optional and is
+`table`, `topic`, `bucket`, `collection`, `index`, `queue`, `file` or `path` followed by one
+plain name (letters, `_`, `-` and `.`, no digits, no word such as `top`, `first`, `new` or
+`live`). Anything else is refused before any provider call with
+`generate.sensitive_intent_unsupported` (exit 2), and the message lists the words that did not
+fit: a modifier ("copy archived customers"), a number, a trailing clause, or another wording
+("read from postgres and write to kafka"). A generated pipeline is refused too, and not written,
+if it has a processor other than the unwrap, JSON and Avro encode and decode processors, a
+connector setting outside a short list of connection and location settings, or a
+dead-letter-queue block. A pipeline that would read what it writes is refused with
+`generate.self_loop` (exit 2). There is no flag to bypass either check. Every success says that
+records are copied unchanged; `--json` carries `result.recordsUnchanged` and `result.notice`. To
+remove a field or filter rows, generate the plain pipeline, add the processor by hand and run
 `conduit pipelines validate`.
 
 Needs a provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama server
@@ -249,13 +263,14 @@ Needs a provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama serve
 | `--no-color` | Disable colored output. |
 
 ```shell
-conduit generate "read from postgres and write new rows to s3 as json"
-conduit generate "stream the orders table from postgres into kafka" --out orders.yaml
-conduit generate "sync kafka into postgres" --provider anthropic --json
+conduit generate "copy all records from postgres to s3"
+conduit generate "stream events from postgres table orders to kafka topic orders_copy" --out orders.yaml
+conduit generate "sync messages from kafka to postgres" --provider anthropic --json
 ```
 
-Error codes include `generate.no_provider_configured`, `generate.validate_failed`,
-`generate.semantic_mismatch` and `generate.destination_exists`. See
+Error codes include `generate.sensitive_intent_unsupported`, `generate.self_loop`,
+`generate.no_provider_configured`, `generate.validate_failed`, `generate.semantic_mismatch` and
+`generate.destination_exists`. See
 [Generate a pipeline from a description](/docs/using/pipelines/generate) for the full list and
 how provider selection works.
 
