@@ -1,0 +1,324 @@
+---
+IMPORTANT: This file was generated using src/connectorgen/main.go. DO NOT EDIT.
+
+title: "nats"
+description: "A NATS JetStream source and destination plugin for Conduit, written in Go."
+---
+
+import ReactDiffViewer from 'react-diff-viewer';
+import Chip from '@mui/material/Chip';
+import Box from "@mui/system/Box";
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import IconButton from '@mui/material/IconButton';
+import Stack from '@mui/material/Stack';
+import Link from '@mui/material/Link';
+import StarIcon from '@mui/icons-material/Star';
+import Tooltip from '@mui/material/Tooltip';
+
+# nats
+
+<Box sx={{
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  marginBottom: 4,
+  borderRadius: 1,
+  padding: 2,
+  backgroundColor: 'rgba(0, 0, 0, 0.03)'
+}}>
+  {/* Author info */}
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <span>Author: Meroxa, Inc.</span>
+    <Tooltip title="Created by the Conduit team">
+      <img src='/img/conduit/conduit-ring.png' width='18' alt="Conduit team logo" />
+    </Tooltip>
+  </Box>
+
+  {/* Divider */}
+  <Box sx={{ borderLeft: '1px solid rgba(0, 0, 0, 0.12)', height: 24 }} />
+
+  {/* GitHub link */}
+  <Link
+    href="https://github.com/conduitio-labs/conduit-connector-nats-jetstream"
+    target="_blank"
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 0.5,
+      color: 'inherit',
+      textDecoration: 'none',
+      '&:hover': {
+        textDecoration: 'underline'
+      }
+    }}
+  >
+    <GitHubIcon sx={{ fontSize: '1.5rem' }} />
+  </Link>
+
+  {/* Stars */}
+  <Chip
+    icon={<StarIcon sx={{ fontSize: '1rem' }} />}
+    label="1"
+    size="small"
+    sx={{ height: 24 }}
+  />
+</Box>
+
+## Latest release
+
+- [conduit-connector-nats-jetstream_0.4.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Darwin_arm64.tar.gz)
+- [conduit-connector-nats-jetstream_0.4.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-nats-jetstream_0.4.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Linux_arm64.tar.gz)
+- [conduit-connector-nats-jetstream_0.4.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Linux_i386.tar.gz)
+- [conduit-connector-nats-jetstream_0.4.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Linux_x86_64.tar.gz)
+- [conduit-connector-nats-jetstream_0.4.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Windows_arm64.tar.gz)
+- [conduit-connector-nats-jetstream_0.4.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Windows_i386.tar.gz)
+- [conduit-connector-nats-jetstream_0.4.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/conduit-connector-nats-jetstream_0.4.0_Windows_x86_64.tar.gz)
+- [nats-jetstream_v0.4.0_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_darwin_amd64.tar.gz)
+- [nats-jetstream_v0.4.0_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_darwin_amd64.tar.gz.sigstore.json)
+- [nats-jetstream_v0.4.0_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_darwin_arm64.tar.gz)
+- [nats-jetstream_v0.4.0_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_darwin_arm64.tar.gz.sigstore.json)
+- [nats-jetstream_v0.4.0_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_linux_amd64.tar.gz)
+- [nats-jetstream_v0.4.0_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_linux_amd64.tar.gz.sigstore.json)
+- [nats-jetstream_v0.4.0_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_linux_arm64.tar.gz)
+- [nats-jetstream_v0.4.0_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-nats-jetstream/releases/download/v0.4.0/nats-jetstream_v0.4.0_linux_arm64.tar.gz.sigstore.json)
+
+## Description
+
+The NATS JetStream connector is one of Conduit plugins. It provides both, a source and a destination NATS JetStream connector.
+
+## Source Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-source
+        type: source
+        plugin: "nats"
+        name: example-source
+        settings:
+          # Stream is the name of the stream to read. It must use limits
+          # retention.
+          # Type: string
+          stream: ""
+          # Subject is the subject name.
+          # Type: string
+          subject: ""
+          # URLs defines connection URLs.
+          # Type: string
+          urls: ""
+          # AcceptFrontier is the one-shot acceptance token printed by a
+          # nats.position.unverifiable or nats.stream.truncated error. It waives
+          # exactly the missing sequences that error listed, on the same stream,
+          # and nothing else. Remove it once the pipeline has read past it.
+          # Type: string
+          acceptFrontier: ""
+          # AckPolicy is deprecated. Only "explicit", the old default, is
+          # accepted: the source keeps no consumer and acks nothing on the
+          # server.
+          # Type: string
+          ackPolicy: "explicit"
+          # BufferSize is deprecated and ignored.
+          # Type: int
+          bufferSize: ""
+          # ConnectionName is the name of the connection that the connector
+          # establishes. Setting the connection is useful when monitoring the
+          # connector. The default value is the connector ID. See
+          # https://docs.nats.io/using-nats/developer/connecting/name.
+          # Type: string
+          connectionName: ""
+          # CredentialsFilePath is the path to a credentials file. See
+          # https://docs.nats.io/using-nats/developer/connecting/creds.
+          # Type: string
+          credentialsFilePath: ""
+          # DeliverPolicy is where a new pipeline (one without a position)
+          # starts: "all" reads the stream from its first message, "new" only
+          # messages published after the pipeline starts.
+          # Type: string
+          deliverPolicy: "all"
+          # DeliverSubject is deprecated and ignored.
+          # Type: string
+          deliverSubject: ""
+          # Durable is deprecated. It is used only to find the consumer
+          # connector v0.3.x created under this name, to convert a v0.3.x
+          # position exactly. The source keeps no consumer of its own.
+          # Type: string
+          durable: ""
+          # FetchBatchSize is the most messages one fetch returns. The source
+          # checks the stream once per fetch, whatever its size, so a larger
+          # batch costs less per record. It does not change what is checked.
+          # Type: int
+          fetchBatchSize: "1000"
+          # LegacyPosition is what the source does with a position written by
+          # connector v0.3.x ({"opt_seq":N}) that cannot be converted: "fail"
+          # stops with nats.position.legacy; "replay" re-reads the stream from
+          # its first message and stops with nats.position.legacy_history_gone
+          # if retention already removed the start of the stream;
+          # "replayRetained" re-reads from the first message still in the
+          # stream.
+          # Type: string
+          legacyPosition: "fail"
+          # MaxReconnects sets the number of reconnect attempts that will be
+          # tried before giving up. If negative, then it will never give up
+          # trying to reconnect.
+          # Type: int
+          maxReconnects: "5"
+          # NKeyPath is the path to an NKey. See
+          # https://docs.nats.io/using-nats/developer/connecting/nkey.
+          # Type: string
+          nkeyPath: ""
+          # ReconnectWait is the wait time between reconnect attempts.
+          # Type: duration
+          reconnectWait: "5s"
+          # TLSClientCertPath is the path to a client certificate. For more
+          # details see
+          # https://docs.nats.io/using-nats/developer/connecting/tls.
+          # Type: string
+          tls.clientCertPath: ""
+          # TLSClientPrivateKeyPath is the path to a private key. For more
+          # details see
+          # https://docs.nats.io/using-nats/developer/connecting/tls.
+          # Type: string
+          tls.clientPrivateKeyPath: ""
+          # TLSRootCACertPath is the path to a root CA certificate.
+          # Type: string
+          tls.rootCACertPath: ""
+          # Maximum delay before an incomplete batch is read from the source. 0
+          # returns what is already queued without waiting.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets read from the source.
+          # Type: int
+          sdk.batch.size: "100"
+          # Specifies whether to use a schema context name. If set to false, no
+          # schema context name will be used, and schemas will be saved with the
+          # subject name specified in the connector (not safe because of name
+          # conflicts).
+          # Type: bool
+          sdk.schema.context.enabled: "true"
+          # Schema context name to be used. Used as a prefix for all schema
+          # subject names. If empty, defaults to the connector ID.
+          # Type: string
+          sdk.schema.context.name: ""
+          # Whether to extract and encode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # The subject of the key schema. If the record metadata contains the
+          # field "opencdc.collection" it is prepended to the subject name and
+          # separated with a dot.
+          # Type: string
+          sdk.schema.extract.key.subject: "key"
+          # Whether to extract and encode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+          # The subject of the payload schema. If the record metadata contains
+          # the field "opencdc.collection" it is prepended to the subject name
+          # and separated with a dot.
+          # Type: string
+          sdk.schema.extract.payload.subject: "payload"
+          # The type of the payload schema.
+          # Type: string
+          sdk.schema.extract.type: "avro"
+```
+
+## Destination Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-destination
+        type: destination
+        plugin: "nats"
+        name: example-destination
+        settings:
+          # Subject is the subject name.
+          # Type: string
+          subject: ""
+          # URLs defines connection URLs.
+          # Type: string
+          urls: ""
+          # ConnectionName is the name of the connection that the connector
+          # establishes. Setting the connection is useful when monitoring the
+          # connector. The default value is the connector ID. See
+          # https://docs.nats.io/using-nats/developer/connecting/name.
+          # Type: string
+          connectionName: ""
+          # CredentialsFilePath is the path to a credentials file. See
+          # https://docs.nats.io/using-nats/developer/connecting/creds.
+          # Type: string
+          credentialsFilePath: ""
+          # MaxReconnects sets the number of reconnect attempts that will be
+          # tried before giving up. If negative, then it will never give up
+          # trying to reconnect.
+          # Type: int
+          maxReconnects: "5"
+          # NKeyPath is the path to an NKey. See
+          # https://docs.nats.io/using-nats/developer/connecting/nkey.
+          # Type: string
+          nkeyPath: ""
+          # ReconnectWait is the wait time between reconnect attempts.
+          # Type: duration
+          reconnectWait: "5s"
+          # RetryAttempts is the number of attempts to send a message after a
+          # failure.
+          # Type: int
+          retryAttempts: "3"
+          # RetryWait is the retry wait time after a failure to send a message.
+          # Type: duration
+          retryWait: "5s"
+          # TLSClientCertPath is the path to a client certificate. For more
+          # details see
+          # https://docs.nats.io/using-nats/developer/connecting/tls.
+          # Type: string
+          tls.clientCertPath: ""
+          # TLSClientPrivateKeyPath is the path to a private key. For more
+          # details see
+          # https://docs.nats.io/using-nats/developer/connecting/tls.
+          # Type: string
+          tls.clientPrivateKeyPath: ""
+          # TLSRootCACertPath is the path to a root CA certificate.
+          # Type: string
+          tls.rootCACertPath: ""
+          # Maximum delay before an incomplete batch is written to the
+          # destination.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets written to the destination.
+          # Type: int
+          sdk.batch.size: "0"
+          # Allow bursts of at most X records (0 or less means that bursts are
+          # not limited). Only takes effect if a rate limit per second is set.
+          # Note that if `sdk.batch.size` is bigger than `sdk.rate.burst`, the
+          # effective batch size will be equal to `sdk.rate.burst`.
+          # Type: int
+          sdk.rate.burst: "0"
+          # Maximum number of records written per second (0 means no rate
+          # limit).
+          # Type: float
+          sdk.rate.perSecond: "0"
+          # The format of the output record. See the Conduit documentation for a
+          # full list of supported formats
+          # (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+          # Type: string
+          sdk.record.format: "opencdc/json"
+          # Options to configure the chosen output record format. Options are
+          # normally key=value pairs separated with comma (e.g.
+          # opt1=val2,opt2=val2), except for the `template` record format, where
+          # options are a Go template.
+          # Type: string
+          sdk.record.format.options: ""
+          # Whether to extract and decode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # Whether to extract and decode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+```
