@@ -646,8 +646,7 @@ the old rows by hand.
 ### Delete With a Missing Key
 
 **Symptom.** The pipeline fails and keeps failing after restarts with
-`postgres.replica_identity.excludes_key: delete on table "<table>" (WAL LSN <a>, in the
-transaction that commits at LSN <b>) arrived without a value for key column ...`.
+`postgres.replica_identity.excludes_key: delete on table "<table>" (WAL LSN <a>, in the transaction that commits at LSN <b>) arrived without a value for key column ...`.
 The replication slot retains WAL while it is stuck.
 
 **Diagnosis.** The table's `REPLICA IDENTITY` was changed while the pipeline was
@@ -853,8 +852,7 @@ snapshot and CDC.
 | Years before 1 BC or after 9999 AD | Postgres text, for example `0044-03-15 12:00:00 BC`. | As above, up to what 64-bit microseconds hold; beyond that the same error. |
 | Arrays, ranges, multiranges of these | Element and bound values as above. | Not supported by the Avro schema. |
 
-A range or multirange is a JSON object `{"Lower":...,"Upper":...,"LowerType":105,
-"UpperType":101,"Valid":true}`, and a multirange is an array of them. `LowerType` and
+A range or multirange is a JSON object `{"Lower":...,"Upper":...,"LowerType":105, "UpperType":101,"Valid":true}`, and a multirange is an array of them. `LowerType` and
 `UpperType` are the ASCII codes of the bound kind: `105` (`i`) inclusive, `101` (`e`)
 exclusive, `85` (`U`) unbounded (the bound is `null`), `69` (`E`) empty range. Bounds
 follow the rules above. Arrays of `tsmultirange`, `tstzmultirange` and `datemultirange`
@@ -1272,8 +1270,7 @@ If there is no key, the record will be simply appended.
 ### Keys, columns and acknowledgements
 
 - **Upsert key.** With a structured record key (or a raw key that is a JSON object),
-  a create, update or snapshot record is `INSERT ... ON CONFLICT (<key columns>) DO
-  UPDATE SET` every other field of the record. The key columns must carry a primary
+  a create, update or snapshot record is `INSERT ... ON CONFLICT (<key columns>) DO UPDATE SET` every other field of the record. The key columns must carry a primary
   key or unique constraint, otherwise Postgres rejects the statement. When a record has
   no field besides its key columns (a table whose columns are all key columns), the
   statement is `ON CONFLICT DO NOTHING`, so a redelivery is a no-op.
@@ -1387,8 +1384,7 @@ any record anyway.
 ### Column type changes on a running pipeline
 
 By default the destination describes every statement on the connection that
-runs it (pgx's `describe_exec` query mode), so after `ALTER TABLE ... ALTER
-COLUMN ... TYPE` the next write uses the new column types. A value the new
+runs it (pgx's `describe_exec` query mode), so after `ALTER TABLE ... ALTER COLUMN ... TYPE` the next write uses the new column types. A value the new
 type cannot hold exactly fails the write instead of being converted.
 
 The cached modes, `cache_statement` and `cache_describe`, are opt-in. They

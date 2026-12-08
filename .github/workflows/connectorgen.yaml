@@ -1,0 +1,62 @@
+name: connectorgen
+
+# Tests the connector page generator, including the check that compiles every
+# generated page and description with the site's own Docusaurus MDX pipeline,
+# and that the committed pages are what the generator writes today. The weekly
+# update-connectors-list workflow runs the same check before it merges; this
+# runs it on changes to the generator itself.
+
+on:
+  pull_request:
+    paths:
+      - src/connectorgen/**
+      - static/connectors.json
+      - static/connectors/**
+      - docs/1-using/5-connectors/10-list/**
+      - package.json
+      - yarn.lock
+      - .github/workflows/connectorgen.yaml
+  push:
+    branches: [main]
+    paths:
+      - src/connectorgen/**
+      - static/connectors.json
+      - static/connectors/**
+      - docs/1-using/5-connectors/10-list/**
+      - package.json
+      - yarn.lock
+      - .github/workflows/connectorgen.yaml
+
+permissions:
+  contents: read
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          package-manager-cache: false
+
+      - name: Install site dependencies
+        run: yarn install --frozen-lockfile
+
+      - name: Test
+        working-directory: src/connectorgen
+        env:
+          GOWORK: 'off'
+          CONNECTORGEN_REQUIRE_MDX: '1'
+        run: go test ./...
+
+      - name: Committed pages match the generator
+        working-directory: src/connectorgen
+        env:
+          GOWORK: 'off'
+        run: |
+          make pages
+          git diff --exit-code -- ../../docs/1-using/5-connectors/10-list

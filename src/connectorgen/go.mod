@@ -9,6 +9,7 @@ require (
 	github.com/google/go-github/v67 v67.0.0
 	github.com/otiai10/gh-dependents v0.3.0
 	github.com/spf13/cobra v1.10.2
+	github.com/yuin/goldmark v1.7.17
 	gopkg.in/yaml.v3 v3.0.1
 )
 

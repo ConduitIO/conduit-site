@@ -177,8 +177,7 @@ Then we add new client. Stream table will look like:
 | 5    | Foo      | INSERT          | FALSE             | ef465fb7a243abcb3ef019b6c5ce89d490218b11  |
 | 2    | Test     | DELETE          | FALSE             | fafe92c9c207a714bfbf8ef55e32c501852b5c8e  |
 
-Connector consumes stream running query `INSERT INTO CONDUIT_TRACKING_CLIENTS SELECT *,
-current_timestamp() FROM CONDUIT_STREAM_CLIENTS`. The stream will be empty after this, and we will have the data on
+Connector consumes stream running query `INSERT INTO CONDUIT_TRACKING_CLIENTS SELECT *, current_timestamp() FROM CONDUIT_STREAM_CLIENTS`. The stream will be empty after this, and we will have the data on
 the tracking table. After that, The connector will run select query:
 
 ```sql
