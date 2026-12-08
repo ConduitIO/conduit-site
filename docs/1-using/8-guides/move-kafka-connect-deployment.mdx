@@ -14,9 +14,9 @@ nothing was lost on the way. It is a walkthrough. The reference pages it leans o
 
 Every command below was run, in this order, against a real Kafka Connect worker. The output
 is what it printed. Long output is cut with "…" and nothing is added to it. The lab used
-Conduit built from `main` at commit `344b4214d` (the v0.23 line: built-in Postgres connector
-v0.25.1, built-in Kafka connector v0.20.0), Debezium 2.7.4.Final on Kafka Connect, Postgres
-16.16 and Kafka 7.9.1.
+Conduit built from `main` at commit `6ba6b87cc` (the v0.23 line: built-in Postgres connector
+v0.25.2, built-in Kafka connector v0.20.1), Debezium 2.7.4.Final on Kafka Connect, Postgres
+16 and Kafka 7.9.1.
 
 Time: about an hour, most of it reading.
 
@@ -28,12 +28,12 @@ find out in the middle of a cutover.
 | Step | State on `main` |
 | --- | --- |
 | Export connector configs, `conduit kc lint` | Works. |
-| `conduit migrate kafka-connect` report | Works, and for a Debezium Postgres connector it blocks. It writes a pipeline in `status: stopped` that has none of the Debezium-mode settings, so you write them by hand. Part of the report's wording is out of date ([#3682](https://github.com/ConduitIO/conduit/issues/3682)), and writing the settings is not built ([#3683](https://github.com/ConduitIO/conduit/issues/3683)). |
+| `conduit migrate kafka-connect` | Works. For a Debezium Postgres connector it writes a Debezium-mode pipeline, `stopped`, with six blocking entries. You check what each one asks, name the codes, and it writes the pipeline `running` (Parts 4 and 6). |
 | Debezium-compatible output | Works. Streaming events only: no initial snapshot, no transaction topic. See [what is not there](/docs/using/guides/debezium-compatible-output#what-is-not-there). |
 | Read Debezium's committed offset (`--import-offset --dry-run`) | Works, read-only. |
-| Import that offset into a pipeline | Not available as a procedure. The setting exists, but no command writes it, and its `identity` block comes from the cutover command, which is not merged. Part 5 shows the refusal you get. Tracking: the [design](https://github.com/ConduitIO/conduit/pull/3614), [#3615](https://github.com/ConduitIO/conduit/issues/3615), [#3617](https://github.com/ConduitIO/conduit/issues/3617), [#3618](https://github.com/ConduitIO/conduit/issues/3618) and [#3562](https://github.com/ConduitIO/conduit/pull/3562). |
+| Import that offset into a pipeline | Not available as a procedure. The setting exists, but no command writes it, and its `identity` block comes from the cutover command, which is not merged. Part 5 shows the refusal you get. Tracking: the [design](https://github.com/ConduitIO/conduit/pull/3614), [#3615](https://github.com/ConduitIO/conduit/issues/3615), [#3617](https://github.com/ConduitIO/conduit/issues/3617) and [#3618](https://github.com/ConduitIO/conduit/issues/3618). |
 | Cutover | By hand, as the overlap handoff of that design. Part 7 does it and checks the result. The guards the command will add are listed there as things you check yourself. |
-| Kafka Connect REST API on Conduit | List, status and plugin reads work. Creating a connector is refused for every real class: none of the 96 real connector configs in Conduit's migration test corpus creates one ([#3687](https://github.com/ConduitIO/conduit/pull/3687)). Part 9 shows the refusal. |
+| Kafka Connect REST API on Conduit | List, status and plugin reads work. Creating a Debezium Postgres connector is refused whatever gaps you accept over REST; of the classes it lists, only the JDBC sink can be created, by naming its gaps in a header. Part 9 shows the refusal. |
 
 ## Before you start
 
@@ -230,7 +230,7 @@ kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic shop.public.
 ```
 
 ```text
-{"op":"r","before":null,"after":{"id":100,"customer_id":1,"total":"B88=","status":"new","created_at":"2026-12-07T00:40:05.302544Z"},"source":{"version":"2.7.4.Final","name":"shop","table":"orders","snapshot":"first_in_data_collection","lsn":26713064}}
+{"op":"r","before":null,"after":{"id":100,"customer_id":1,"total":"B88=","status":"new","created_at":"2026-12-08T07:20:59.193917Z"},"source":{"version":"2.7.4.Final","name":"shop","table":"orders","snapshot":"first_in_data_collection","lsn":26712952}}
 ```
 
 `total` is Kafka Connect's decimal, base64 of the unscaled value (`B88=` is 19.99 at scale 2).
@@ -286,9 +286,7 @@ I deleted the password from that print. It is in the file: Kafka Connect returns
 
 ## 3. Lint
 
-`conduit kc lint` is offline and read-only. It never names a key it does not know: the two
-`<unknown key>` paths below are the two `schemas.enable` keys, which the fix text names
-and the path does not.
+`conduit kc lint` is offline and read-only.
 
 ```shell
 conduit kc lint export/connectors.json
@@ -296,11 +294,11 @@ conduit kc lint export/connectors.json
 
 ```text
 shop-cdc
-i kc.lint.json_schemas_enabled   /config/<unknown key #1>
-    connectors.json#/<not shown>/info/config/<not shown>: JsonConverter with schemas.enable=true wraps every message in a schema envelope
+i kc.lint.json_schemas_enabled   /config/key.converter.schemas.enable
+    connectors.json#/<not shown>/info/config/key.converter.schemas.enable: JsonConverter with schemas.enable=true wraps every message in a schema envelope
     → set key.converter.schemas.enable=false unless consumers read the envelope; `conduit migrate kafka-connect` blocks on it
-i kc.lint.json_schemas_enabled   /config/<unknown key #2>
-    connectors.json#/<not shown>/info/config/<not shown>: JsonConverter with schemas.enable=true wraps every message in a schema envelope
+i kc.lint.json_schemas_enabled   /config/value.converter.schemas.enable
+    connectors.json#/<not shown>/info/config/value.converter.schemas.enable: JsonConverter with schemas.enable=true wraps every message in a schema envelope
     → set value.converter.schemas.enable=false unless consumers read the envelope; `conduit migrate kafka-connect` blocks on it
 i kc.lint.kip1188_override_risk   /config/producer.override.acks
     connectors.json#/<not shown>/info/config/producer.override.acks: works today because no worker file sets the override policy (Apache Kafka's default is All), but KIP-1188 makes Allowlist the default from Kafka 5.0, where producer.override.acks fails validation unless it is allowlisted
@@ -327,11 +325,8 @@ can do it first or after the move. The three `info` findings are context:
   `acks: all` as a setting.
 
 The full rule list is in [Lint and diff](/docs/using/guides/kafka-connect-lint-and-diff#lint).
-`--for-cutover` raises two Debezium Postgres rules to errors (`postgres_slot_drop_on_stop`,
-`postgres_lsn_flush_mode`). They did not fire for this connector. Conduit built after the lab
-commit adds a third, `postgres_slot_advance_on_start`
-([#3562](https://github.com/ConduitIO/conduit/pull/3562)); this connector sets none of the keys it
-checks (`offset.mismatch.strategy`, `slot.seek.to.known.offset.on.start`).
+`--for-cutover` raises three Debezium Postgres rules to errors (`postgres_slot_drop_on_stop`,
+`postgres_lsn_flush_mode`, `postgres_slot_advance_on_start`). None fired for this connector.
 
 ## 4. Read the migration report
 
@@ -339,7 +334,7 @@ checks (`offset.mismatch.strategy`, `slot.seek.to.known.offset.on.start`).
 conduit migrate kafka-connect export/connectors.json --dry-run
 ```
 
-It reads the file, writes nothing, and exits `2` because five entries block. The full output
+It reads the file, writes nothing, and exits `2` because six entries block. The full output
 is long; open it, then read the table below it.
 
 <details>
@@ -347,48 +342,41 @@ is long; open it, then read the table below it.
 
 ```text
 shop-cdc  io.debezium.connector.postgresql.PostgresConnector  ->  builtin:postgres source, builtin:kafka destination (stopped)
-[WARN] kc.key_approximated   publication.autocreate.mode
-    connectors.json#/shop-cdc/info/config/publication.autocreate.mode: Conduit creates a publication for the listed tables; Debezium's publication is not reused.
+[FAIL] kc.debezium_mode_refused   publication.autocreate.mode
+    connectors.json#/shop-cdc/info/config/publication.autocreate.mode: Debezium streams the publication named by publication.name, and uses it as it finds it when it exists (always with disabled). Since Postgres 15 such a publication can carry a column list or a row filter, which pgoutput applies before Conduit sees a row. The pipeline gets its own publication over the whole tables, so it would publish columns and rows the connector's publication left out, and migrate cannot read the publication offline.
+    → Check the publication Debezium uses (pg_publication_tables, pg_publication_rel) for column lists and row filters. If it has none, name this code with --accept-gap-code. Otherwise keep this connector on Kafka Connect.
 [WARN] kc.key_approximated   slot.name
-    connectors.json#/shop-cdc/info/config/slot.name: Conduit creates its own replication slot (logrepl.slotName, default conduitslot) so rollback stays possible; Debezium's slot is not reused.
+    connectors.json#/shop-cdc/info/config/slot.name: The pipeline gets its own replication slot, logrepl.slotName `conduit_<connector name>_<hash>` (never Debezium's, and never one another migrated pipeline uses), so rollback stays possible and the overlap handoff has two slots; Debezium's slot is not reused.
 [WARN] kc.key_approximated   publication.name
-    connectors.json#/shop-cdc/info/config/publication.name: Conduit creates its own publication (logrepl.publicationName, default conduitpub); Debezium's publication is not reused.
-[WARN] kc.key_unsupported   key.converter.schemas.enable
-    connectors.json#/shop-cdc/info/config/key.converter.schemas.enable: A converter setting; the converter itself is reported on key.converter.
-    → None beyond the key.converter entry.
-[FAIL] kc.target_capability_missing   topic.prefix
-    connectors.json#/shop-cdc/info/config/topic.prefix: topic.prefix becomes debezium.topic.prefix, which requires the Debezium-compatible output mode (debezium.enabled on builtin:postgres); that setting is not in the released connector.
-    → Keep this connector on Kafka Connect until #3032 ships the Debezium output mode, or accept the difference with --accept-gaps.
-[WARN] kc.key_unsupported   value.converter.schemas.enable
-    connectors.json#/shop-cdc/info/config/value.converter.schemas.enable: A converter setting; the converter itself is reported on value.converter.
-    → None beyond the value.converter entry.
-[FAIL] kc.key_unsupported   value.converter
-    connectors.json#/shop-cdc/info/config/value.converter: This converter is not translated by this version of migrate; the wire format of values would differ.
-    → Keep this connector on Kafka Connect until migrate translates the converter.
-[FAIL] kc.key_unsupported   key.converter
-    connectors.json#/shop-cdc/info/config/key.converter: This converter is not translated by this version of migrate; the wire format of keys would differ.
-    → Keep this connector on Kafka Connect until migrate translates the converter.
-[FAIL] kc.output_shape_differs
-    Debezium-compatible output mode is not available. The released builtin:postgres source has no debezium.enabled setting and the debezium.encode processor has not landed, so the pipeline emits OpenCDC-shaped records, not the Debezium envelope (before/after structs, source, op, ts_ms) or its topic naming. Consumers of the Debezium envelope break.
-    → Keep this connector on Kafka Connect until the Debezium output mode ships (#3032), or accept the difference with --accept-gaps.
+    connectors.json#/shop-cdc/info/config/publication.name: The pipeline gets its own publication, logrepl.publicationName `conduit_<connector name>_<hash>` (never one another migrated pipeline uses); Debezium's publication is not reused.
 [WARN] kc.setting_required
     Parts of the source's url are not known to migrate (database.password: a secret, a config-provider reference or a value the operator decides), and migrate never puts a variable into one part of a connection string: Conduit substitutes a variable without encoding it, so a value with '@', '/', '?', a space or a quote would change the host or another part. The whole url is the variable KC_SHOP_CDC_SOURCE_URL.
     → Set KC_SHOP_CDC_SOURCE_URL to the complete url, `host=postgres port=5432 user=postgres password={database.password} dbname=shop search_path=public`, with the placeholders filled in; single-quote every value that has a space, a quote, a backslash or '=' in it and escape ' and \ inside the quotes with a backslash, or the rest of the value is read as another parameter (host=...) (see secrets.env.template).
 [FAIL] kc.setting_required
+    The Kafka Connect config does not say which Debezium version wrote the topics, and the Debezium output differs between versions (the source block of every event). The pipeline sets debezium.compat to ${KC_SHOP_CDC_DEBEZIUM_COMPAT} on the source and on debezium.encode instead of guessing.
+    → Set KC_SHOP_CDC_DEBEZIUM_COMPAT to 2.6 for Debezium 2.6 up to 3.4, or 3.5 for Debezium 3.5 and later (see the Debezium-compatible output guide), in the environment (see secrets.env.template) and list it in --env.allow.
+[FAIL] kc.setting_required
+    The config does not set extended.headers.enabled, whose default depends on the Debezium version (true from 3.3, false before), and the encoder writes the four __debezium.context.* headers only when it is true. The encoder sets debezium.extended.headers.enabled to ${KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS} instead of guessing.
+    → Set KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS to true if the Debezium that wrote the topics is 3.3 or later, otherwise false, in the environment (see secrets.env.template) and list it in --env.allow.
+[FAIL] kc.publication_unverified
+    Debezium streams the publication shop_cdc, which may restrict columns (a column list) or rows (a row filter) since Postgres 15, and pgoutput applies that before Conduit sees a row. The pipeline gets its own publication over whole tables, which would not restrict them, so it could publish columns or rows Debezium never wrote. migrate reads no database, so it cannot tell.
+    → Run the cutover, which reads the publication and refuses a column list or a row filter (migrate.kafka_connect.debezium_publication_restricted), or check pg_publication_tables (attnames, rowfilter) yourself and name this code with --accept-gap-code kc.publication_unverified.
+[FAIL] kc.resume_unavailable
+    Debezium mode has no snapshot, and migrate does not write a pipeline that resumes from Debezium's committed offset, so the pipeline starts at the consistent point of its own new replication slot. Changes committed between the last event Debezium delivered and that point are in neither topic if Debezium is stopped before the pipeline has started.
+    → Start the pipeline while the Kafka Connect connector still runs, wait until Debezium's committed offset has passed the new slot's consistent point, then stop the connector (the overlap handoff, docs/design-documents/20261204-debezium-postgres-cutover-overlap-handoff.md); changes committed in the overlap reach the topics twice. Or keep this connector on Kafka Connect.
+[FAIL] kc.setting_required
     The builtin:kafka destination requires servers, and no key of the Kafka Connect config sets it; the pipeline references ${KC_SHOP_CDC_DESTINATION_SERVERS} instead.
     → Set KC_SHOP_CDC_DESTINATION_SERVERS in the environment (see secrets.env.template), or pass the worker file with --worker if it holds bootstrap.servers.
-[WARN] kc.default_differs
-    Kafka Connect's converters write a column's schema default, when it has one, in place of NULL. Conduit writes NULL. Consumers that relied on the default must handle null. key.converter.replace.null.with.default is not set to false (JsonConverter's default is true). value.converter.replace.null.with.default is not set to false (JsonConverter's default is true).
-    → None needed in Conduit. To compare outputs on the Kafka Connect side: set key.converter.replace.null.with.default=false (Kafka Connect 3.5 and later). set value.converter.replace.null.with.default=false (Kafka Connect 3.5 and later). Transforms in the chain have their own replace.null.with.default setting (Kafka Connect 3.9 and later).
 [WARN] kc.secret_plaintext
     The input holds at least one secret as a literal value. Where migrate used the setting it wrote a variable reference instead (a dropped setting has no variable), but the input file itself contains the secret.
     → Fill the variables in secrets.env.template from your secret store, and replace the literal in the Kafka Connect config with a config-provider reference.
 [WARN] kc.default_differs
-    Kafka Connect does not retry a failed operation by default (errors.retry.timeout=0). Conduit restarts a failed pipeline through pipeline recovery, so a transient failure that stopped the connector may not stop the pipeline.
+    skipped.operations is absent, so Debezium uses t and skips a TRUNCATE of a captured table. The migrated source does not: it stops at the first TRUNCATE with postgres.source.truncate_refused (from builtin:postgres v0.25.2), because a skipped TRUNCATE leaves the rows it removed in the destination. migrate does not set logrepl.allowTruncateSkip.
+    → Repair the destination and restart when it happens, or set logrepl.allowTruncateSkip: true on the source to get Debezium's behaviour (every TRUNCATE is skipped with a warning, and the rows it removed stay downstream). Do that only if the destination can tolerate it.
 [WARN] kc.default_differs
-    Kafka Connect's default header converter types header values; Conduit carries headers as metadata strings.
+    Kafka Connect does not retry a failed operation by default (errors.retry.timeout=0). Conduit restarts a failed pipeline through pipeline recovery, so a transient failure that stopped the connector may not stop the pipeline.
 
-Summary: 20 keys · 12 translated · 3 approximated · 5 unsupported · 5 blocking
+Summary: 20 keys · 17 translated · 2 approximated · 1 unsupported · 6 blocking
 Fix the ✗ items above, then re-run.
 Dry run: no files written.
 [exit 2]
@@ -396,9 +384,9 @@ Dry run: no files written.
 
 </details>
 
-Every one of the 20 keys is accounted for once: 12 translated, 3 approximated, 5
-unsupported, and 5 of those block. The `--json` form carries the same report. This prints
-the summary:
+Every one of the 20 keys is accounted for once: 17 translated, 2 approximated and 1
+unsupported (`publication.autocreate.mode`). Six entries block. The `--json` form carries
+the same report. This prints the summary:
 
 ```shell
 conduit migrate kafka-connect export/connectors.json --dry-run --json > report.json
@@ -406,28 +394,30 @@ jq -c '{ok,summary}' report.json
 ```
 
 ```text
-{"ok":false,"summary":{"connectors":1,"keys":20,"translated":12,"approximated":3,"unsupported":5,"blocking":5}}
+{"ok":false,"summary":{"connectors":1,"keys":20,"translated":17,"approximated":2,"unsupported":1,"blocking":6}}
 ```
 
 ### The codes that appeared
 
 | Code | Blocks | What it says, and what to do |
 | --- | --- | --- |
-| `kc.key_approximated` (`slot.name`, `publication.name`, `publication.autocreate.mode`) | no | Conduit creates its own replication slot and publication and never reuses Debezium's. That is what makes the overlap in Part 7 and a rollback possible: Debezium's slot keeps its position. Pick names with `logrepl.slotName` and `logrepl.publicationName`. |
-| `kc.key_unsupported` (`key.converter`, `value.converter`) | yes | `migrate` does not translate the converter. In Debezium mode the converter is a setting of `debezium.encode` (`key.converter: json`). Part 6 has the mapping. |
-| `kc.key_unsupported` (`*.converter.schemas.enable`) | no | Reported on the converter entry above. `schemas.enable=true` is the encoder's default `json` shape. |
-| `kc.target_capability_missing` (`topic.prefix`) | yes | `topic.prefix` becomes `debezium.topic.prefix`. The text says that setting is not in the released connector. It is (v0.25.1); the wording is stale, [#3682](https://github.com/ConduitIO/conduit/issues/3682). The block itself is right: `migrate` does not write the setting. |
-| `kc.output_shape_differs` | yes | The pipeline `migrate` wrote emits OpenCDC records, not the Debezium envelope. Same stale wording, same real block. Fix: write the Debezium-mode settings (Part 6). |
-| `kc.setting_required` (source `url`) | no | The password is a literal, so `migrate` cannot build the connection string. It names one variable for the whole URL, `KC_SHOP_CDC_SOURCE_URL`, because Conduit does not percent-encode a substituted variable: a password with `@`, `/` or `?` would change the host. In Part 6 you write the URL yourself and encode the password. |
-| `kc.setting_required` (destination `servers`) | yes | The export has no `bootstrap.servers`: that is in the worker file. Pass `--worker connect-distributed.properties`, or set the servers yourself. |
-| `kc.default_differs` (converter defaults) | no | Kafka Connect's JSON converter writes a column's default where the value is `NULL` (`replace.null.with.default`). The report says Conduit writes `NULL`. In Debezium mode the encoder writes the default as Debezium does, so this entry is wrong for this class ([#3682](https://github.com/ConduitIO/conduit/issues/3682)). |
-| `kc.default_differs` (retries) | no | Kafka Connect does not retry by default; Conduit restarts a failed pipeline through [pipeline recovery](/docs/using/other-features/pipeline-recovery). |
-| `kc.default_differs` (headers) | no | Kafka Connect types header values; Conduit carries headers as metadata strings. Debezium writes headers only on primary-key changes (`__debezium.newkey`, `__debezium.oldkey`), and the encoder writes the same. |
+| `kc.debezium_mode_refused` (`publication.autocreate.mode`) | yes | Debezium streams its publication as it finds it, and from Postgres 15 a publication can carry a column list or a row filter. The pipeline gets its own publication over whole tables, so it could publish what Debezium's left out. Check the publication (Part 6), then name the code. |
+| `kc.publication_unverified` | yes | The same question: `migrate` reads no database, so it cannot see the publication. Check it, then name the code. |
+| `kc.resume_unavailable` | yes | Debezium mode has no snapshot and `migrate` does not import Debezium's offset, so the pipeline starts at its own new slot. Changes committed between Debezium's last event and that point would be in neither topic if Debezium stopped first. The overlap handoff in Part 7 closes that gap; name the code once you will use it. |
+| `kc.setting_required` (Debezium version) | yes | The config does not say which Debezium wrote the topics, and the `source` block differs between versions. The pipeline reads `debezium.compat` from `KC_SHOP_CDC_DEBEZIUM_COMPAT`: `2.6` for Debezium 2.6 up to 3.4, `3.5` from 3.5. |
+| `kc.setting_required` (extended headers) | yes | `extended.headers.enabled` defaults to `true` from Debezium 3.3 and `false` before. The encoder reads it from `KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS`. |
+| `kc.setting_required` (destination `servers`) | yes | The export has no `bootstrap.servers`: that is in the worker file. Pass `--worker connect-distributed.properties`, or set `KC_SHOP_CDC_DESTINATION_SERVERS`. |
+| `kc.setting_required` (source `url`) | no | The password is a literal, so `migrate` names one variable for the whole connection string, `KC_SHOP_CDC_SOURCE_URL`. Conduit does not encode a substituted variable, so a password with `@`, `/` or `?` in one part would change the host. |
+| `kc.key_approximated` (`slot.name`, `publication.name`) | no | The pipeline gets its own slot and publication, `conduit_shop_cdc_<hash>`, and never reuses Debezium's. That is what makes the overlap in Part 7 and a rollback possible: Debezium's slot keeps its position. |
 | `kc.secret_plaintext` | no | The input file holds a secret. Replace the literal in Kafka Connect with a config-provider reference. |
+| `kc.default_differs` (`TRUNCATE`) | no | Debezium skips a `TRUNCATE` by default. The pipeline stops at one with `postgres.source.truncate_refused`, because a skipped `TRUNCATE` leaves the removed rows downstream. Set `logrepl.allowTruncateSkip: true` only if the topic's consumers can live with that. |
+| `kc.default_differs` (retries) | no | Kafka Connect does not retry by default; Conduit restarts a failed pipeline through [pipeline recovery](/docs/using/other-features/pipeline-recovery). |
 
 ### The pipeline migrate wrote
 
-Without `--dry-run`, the command writes a pipeline and the names of the variables it needs:
+Without `--dry-run`, the command writes the pipeline, the report and a template of the
+variables the pipeline needs. With blocking entries it still exits `2`, and the pipeline is
+`stopped`:
 
 ```shell
 conduit migrate kafka-connect export/connectors.json --out conduit-migration
@@ -439,12 +429,21 @@ version: "2.2"
 pipelines:
   - id: shop-cdc
     status: stopped
-    description: Migrated from Kafka Connect connector "shop-cdc" (io.debezium.connector.postgresql.PostgresConnector) by conduit (devel); report sha256:b34ea08010ca689a65af35c515de47403e8a3313caa4479b8cf230afb7dedcb8
+    description: Migrated from Kafka Connect connector "shop-cdc" (io.debezium.connector.postgresql.PostgresConnector) by conduit v0.0.0-20261208065616-6ba6b87cc563; report sha256:6bc92b446f3968fe69da961d6b9d548c11eee805b3fef7e6d1b79867bd590001
     connectors:
       - id: source
         type: source
         plugin: builtin:postgres
         settings:
+          cdcMode: logrepl
+          debezium.compat: ${KC_SHOP_CDC_DEBEZIUM_COMPAT}
+          debezium.enabled: "true"
+          debezium.topic.prefix: shop
+          logrepl.publicationName: conduit_shop_cdc_2ec34334
+          logrepl.slotName: conduit_shop_cdc_2ec34334
+          sdk.schema.extract.key.enabled: "false"
+          sdk.schema.extract.payload.enabled: "false"
+          snapshotMode: never
           tables: customers,orders
           url: ${KC_SHOP_CDC_SOURCE_URL}
       - id: destination
@@ -453,15 +452,25 @@ pipelines:
         settings:
           acks: all
           servers: ${KC_SHOP_CDC_DESTINATION_SERVERS}
+        processors:
+          - id: debezium-encode
+            plugin: debezium.encode
+            settings:
+              debezium.compat: ${KC_SHOP_CDC_DEBEZIUM_COMPAT}
+              debezium.extended.headers.enabled: ${KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS}
+              key.converter: json
+              key.json.schemas.enable: "true"
+              value.converter: json
+              value.json.schemas.enable: "true"
     dead-letter-queue:
       window-size: 1
       window-nack-threshold: 0
 ```
 
-Do not run it. It is `stopped` for a reason: with no `snapshotMode` it would take a snapshot
-of both tables and write them as OpenCDC records to topics named after the tables, not
-`shop.public.orders`. It is useful as a list of what `migrate` could and could not decide.
-The rest of this guide writes the pipeline you need.
+This is the Debezium-mode pipeline: a Postgres source with `debezium.enabled`, `snapshotMode:
+never` and its own slot, and the `debezium.encode` processor on the Kafka destination. The
+three variables marked in the report are left for you to fill in. Part 6 resolves the
+blocking entries and writes it `running`.
 
 ## 5. Read Debezium's offset
 
@@ -488,16 +497,17 @@ committed:
 
 ```text
   resume: snapshot skipped, preflights pending, offset from rest
-    - resume point: skip every transaction committing below 0/19BBBC0 (Debezium's lsn_commit)
-    - offset: lsn 0/19BBBC0, messageType "INSERT", case dml
-    - possible duplicates: xid 751, changes at LSN 0/19BBBC0
-    - partial rule: in transaction 751, skip changes below LSN 0/19BBBC0
+    - resume point: skip every transaction committing below 0/1979D70 (Debezium's lsn_commit)
+    - offset: lsn 0/1979D70, messageType "INSERT", case dml
+    - possible duplicates: xid 740, changes at LSN 0/1979D70
+    - partial rule: in transaction 740, skip changes below LSN 0/1979D70
     - migrate.kafka_connect.connector_running: the connector is RUNNING, so this offset can still move; the cutover requires it stopped
     - the checks that need Postgres (slot, publication, identity, server version) have not run; they run at the cutover and at the connector's Open
 
-Summary: 20 keys · 12 translated · 3 approximated · 5 unsupported · 5 blocking
+Summary: 20 keys · 17 translated · 2 approximated · 1 unsupported · 6 blocking
 Fix the ✗ items above, then re-run.
 Dry run: no files written.
+[exit 2]
 ```
 
 Read it this way. The resume point is "skip every transaction that committed below Debezium's
@@ -505,8 +515,19 @@ Read it this way. The resume point is "skip every transaction that committed bel
 committed, and `connector_running` says the offset can still move, so the real cutover
 needs Debezium stopped. The last line is the limit of the dry run: the checks that need
 Postgres (slot, publication, identity, server version) belong to the cutover, which does
-not exist yet. With a streaming offset the `kc.offsets_not_migrated` entry is gone and the five
+not exist yet. With a streaming offset the `kc.offsets_not_migrated` entry is gone and the six
 blockers from Part 4 are unchanged; `migrate` still writes no pipeline that imports the offset.
+
+The offset run adds one note of its own:
+
+```text
+[WARN] migrate.kafka_connect.lossy_source_config
+    skipped.operations is not set, so Debezium's default (t) applies and truncate events are not emitted. Changes Debezium dropped this way are not in Kafka and the import does not recover them.
+    → None needed if the loss is intended. Otherwise correct it on Debezium before the cutover.
+```
+
+Debezium does not emit a truncate event by default, so a `TRUNCATE` that ran while it was the
+only writer is not in the topics, and no offset import can bring it back.
 
 ### Why this guide does not import the offset
 
@@ -526,21 +547,90 @@ that happened:
 postgres.import.delivery_unconfirmed: logrepl.import.debeziumOffset is set without logrepl.import.debeziumOffset.confirmNoSkippedRecords; the connector cannot tell whether Debezium skipped records before the offset it committed (logrepl.import.debeziumOffset.confirmNoSkippedRecords). Fix: Check the Debezium connector's Kafka Connect config for the whole time it ran up to the exported offset: `errors.tolerance` must be `none`, `event.processing.failure.handling.mode` must be `fail`, and the producer acks must be `all` (or `-1`, the same setting) in the connector's `producer.override.acks`, or the worker's `producer.acks` when the connector does not override it, with the topics' `min.insync.replicas` above 1 and unclean leader election off. If all of that held, set `logrepl.import.debeziumOffset.confirmNoSkippedRecords: true`. If any of it did not, Debezium's offset can be past records that never reached Kafka: do not import it, re-snapshot (`snapshotMode: initial`) instead. A false confirmation loses records. …
 ```
 
-I got this by giving a pipeline a `logrepl.import.debeziumOffset` with the real offset from
-above and placeholder identity values: the check runs once the setting parses, before any
-connection. It applies to every start, including a pipeline that imported an offset with an
-older release and still carries the setting. Setting `confirmNoSkippedRecords: true` without
-having verified every condition, the broker side included, can lose records silently. Nothing
-in Conduit can check them. [#3615](https://github.com/ConduitIO/conduit/issues/3615) tracks
-having `migrate` write the confirmation only after verifying what it can.
+This was captured on an earlier build of this lab, by giving a pipeline a
+`logrepl.import.debeziumOffset` with the real offset from above and placeholder identity
+values: the check runs once the setting parses, before any connection. The bundled Postgres
+connector, v0.25.2, builds the same message. It applies to every start,
+including a pipeline that imported an offset with an older release and still carries the
+setting. Setting `confirmNoSkippedRecords: true` without having verified every condition, the
+broker side included, can lose records silently. Nothing in Conduit can check them.
+[#3615](https://github.com/ConduitIO/conduit/issues/3615) tracks having `migrate` write the
+confirmation only after verifying what it can.
 
 Those conditions are the ones Part 7 needs too, because the handoff below rests on the same
 fact: that Debezium delivered everything it committed.
 
 ## 6. Write the pipeline
 
-Start from what `migrate` and the report tell you, and write the Debezium-mode pipeline. The
-mapping:
+Resolve the blocking entries one by one. Three need a check from you before you name them.
+
+**The publication.** Look for a column list or a row filter on the publication Debezium
+streams:
+
+```shell
+psql "$PG" -c "select pubname, schemaname, tablename, attnames, rowfilter from pg_publication_tables where pubname = 'shop_cdc'"
+```
+
+```text
+ pubname  | schemaname | tablename |                 attnames                 | rowfilter 
+----------+------------+-----------+------------------------------------------+-----------
+ shop_cdc | public     | customers | {id,name,email}                          | 
+ shop_cdc | public     | orders    | {id,customer_id,total,status,created_at} | 
+(2 rows)
+```
+
+Every column, no row filter. The pipeline's own publication over the whole tables publishes
+the same rows and columns, so `kc.debezium_mode_refused` and `kc.publication_unverified` can
+be accepted.
+
+**The resume.** You will start the pipeline while Debezium still runs and stop Debezium only
+after it has passed the new slot's start (Part 7), so `kc.resume_unavailable` can be accepted.
+
+**The Debezium version.** The record in Part 1 says `"version":"2.7.4.Final"`, so
+`debezium.compat` is `2.6` and extended headers are `false`. Those, the brokers and the
+connection string go in through the variables; plain `--accept-gaps` accepts the
+`kc.setting_required` entries that name them.
+
+`--accept-gaps` alone does not accept the first three: each needs its code.
+
+```shell
+conduit migrate kafka-connect export/connectors.json --out conduit-migration \
+  --accept-gaps \
+  --accept-gap-code kc.debezium_mode_refused \
+  --accept-gap-code kc.publication_unverified \
+  --accept-gap-code kc.resume_unavailable
+```
+
+It prints the same entries as Part 4, and now ends with:
+
+```text
+Summary: 20 keys · 17 translated · 2 approximated · 1 unsupported · 6 blocking
+Wrote 4 files to conduit-migration: report.json, REPORT.md, pipelines/shop-cdc.yaml, secrets.env.template.
+```
+
+The first line of the output now ends in `(running)`, and `acceptedGaps` in
+`conduit-migration/report.json` lists the six entries it accepted. The pipeline is the one
+from Part 4 with `status: running`. `secrets.env.template` names the variables:
+
+```text
+# Environment variables the migrated pipelines reference. migrate never writes their values.
+# Conduit expands a variable in a pipeline file only if it is on its allow list, so start it with
+# --env.allow KC_SHOP_CDC_SOURCE_URL,KC_SHOP_CDC_DEBEZIUM_COMPAT,KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS,KC_SHOP_CDC_DESTINATION_SERVERS
+
+# shop-cdc: url (the whole url of the source, host=postgres port=5432 user=postgres password={database.password} dbname=shop search_path=public; single-quote every value that has a space, a quote, a backslash or '=' in it and escape ' and \ inside the quotes with a backslash, or the rest of the value is read as another parameter (host=...); database.password is a literal in the input)
+KC_SHOP_CDC_SOURCE_URL=
+
+# shop-cdc: debezium.compat (Debezium version, not in the Kafka Connect config)
+KC_SHOP_CDC_DEBEZIUM_COMPAT=
+
+# shop-cdc: debezium.extended.headers.enabled (Debezium version, not in the Kafka Connect config)
+KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS=
+
+# shop-cdc: servers (required by builtin:kafka (destination))
+KC_SHOP_CDC_DESTINATION_SERVERS=
+```
+
+How the Kafka Connect settings map, so you can read what `migrate` wrote:
 
 | Kafka Connect | Conduit |
 | --- | --- |
@@ -550,84 +640,39 @@ mapping:
 | `plugin.name=pgoutput` | `cdcMode: logrepl` (the mode reads `pgoutput`) |
 | `slot.name`, `publication.name` | `logrepl.slotName`, `logrepl.publicationName`, new names |
 | `snapshot.mode` (default `initial`) | `snapshotMode: never`. Debezium mode has no snapshot. |
-| Debezium 2.7.4 | `debezium.compat: "2.6"` on the source **and** the encoder. Debezium 3.5 and later: `"3.5"`, and `debezium.extended.headers.enabled: "true"`. |
-| `JsonConverter`, `schemas.enable=true` | `debezium.encode` with `key.converter: json`, `value.converter: json` |
-| `schemas.enable=false` | `key.json.schemas.enable: "false"`, `value.json.schemas.enable: "false"` |
-| `decimal.format=NUMERIC` | `json.decimal.format: NUMERIC` |
-| `AvroConverter` | the encoder's default converter (`avro`), with `--schema-registry.type confluent` on `conduit run`, pointed at your registry |
-| `producer.override.acks=all` | `acks: all` on the Kafka destination (required) |
-| `errors.tolerance=none` | the pipeline's default dead-letter queue (`window-size: 1`, `window-nack-threshold: 0`) |
+| Debezium 2.7.4 | `debezium.compat: "2.6"` on the source **and** the encoder. Debezium 3.5 and later: `"3.5"`. Debezium 3.3 and later: `debezium.extended.headers.enabled: "true"`. |
+| `JsonConverter`, `schemas.enable=true` | `debezium.encode` with `key.converter: json`, `value.converter: json`, `*.json.schemas.enable: "true"` |
+| `producer.override.acks=all` | `acks: all` on the Kafka destination |
+| `errors.tolerance=none` | the pipeline's dead-letter queue with `window-size: 1`, `window-nack-threshold: 0` |
 
 The encoder's settings are on the [`debezium.encode`](/docs/using/processors/builtin/debezium.encode)
 page, and [Debezium-compatible output](/docs/using/guides/debezium-compatible-output) has the
-source settings and every start check.
-
-```yaml title="pipelines/shop-cdc.yaml"
-version: "2.2"
-pipelines:
-  - id: shop-cdc
-    status: running
-    description: Replaces the Kafka Connect connector shop-cdc (Debezium 2.7.4 Postgres)
-    connectors:
-      - id: pg
-        type: source
-        plugin: builtin:postgres
-        settings:
-          url: postgres://postgres:${PG_PASSWORD}@127.0.0.1:56301/shop?sslmode=disable&search_path=public
-          tables: customers,orders
-          cdcMode: logrepl
-          snapshotMode: never
-          logrepl.slotName: conduit_shop_cdc
-          logrepl.publicationName: conduit_shop_cdc
-          sdk.schema.extract.key.enabled: "false"
-          sdk.schema.extract.payload.enabled: "false"
-          debezium.enabled: "true"
-          debezium.compat: "2.6"
-          debezium.topic.prefix: shop
-      - id: kafka
-        type: destination
-        plugin: builtin:kafka
-        settings:
-          servers: 127.0.0.1:56302
-          topic: unused
-          acks: all
-        processors:
-          - id: enc
-            plugin: debezium.encode
-            settings:
-              debezium.compat: "2.6"
-              debezium.extended.headers.enabled: "false"
-              key.converter: json
-              value.converter: json
-```
-
-The password goes in through `${PG_PASSWORD}`. If yours has a character that is special in a
-URL, percent-encode it first. Check the file offline:
+source settings and every start check. Check the file offline:
 
 ```shell
-conduit pipelines validate pipelines/shop-cdc.yaml
-conduit pipelines lint pipelines/shop-cdc.yaml
+conduit pipelines validate conduit-migration/pipelines/shop-cdc.yaml
+conduit pipelines lint conduit-migration/pipelines/shop-cdc.yaml
 ```
 
 ```text
-[OK] pipelines/shop-cdc.yaml
+[OK] conduit-migration/pipelines/shop-cdc.yaml
 Summary: 1 files · 1 passed · 0 failed · 0 problems
 [exit 0]
-[OK] pipelines/shop-cdc.yaml
+[OK] conduit-migration/pipelines/shop-cdc.yaml
 Summary: 1 files · 1 passed · 0 warned · 0 failed · 0 errors · 0 warnings
 [exit 0]
 ```
 
 Validation is offline and does not know the Debezium-mode rules. Those run when the pipeline
-starts, before any connector opens. I removed the `processors` block to see one, and started
-Conduit on that copy:
+starts, before any connector opens. I removed the `processors` block from a copy of the file
+to see one, and started Conduit on that copy:
 
 ```text
-provisioning failed error="pipeline \"shop-cdc\", error while provisioning: could not start the pipeline \"shop-cdc\": pipeline shop-cdc: source connector \"shop-cdc:pg\" runs in Debezium mode but the pipeline has no debezium.encode processor, so typed records would reach the destination unencoded"
+provisioning failed error="pipeline \"shop-cdc\", error while provisioning: could not start the pipeline \"shop-cdc\": pipeline shop-cdc: source connector \"shop-cdc:source\" runs in Debezium mode but the pipeline has no debezium.encode processor, so typed records would reach the destination unencoded"
 ```
 
-The guide says these checks run before any connector is opened, so a refusal reads nothing
-from Postgres. The other start checks and their fixes are in
+No replication slot was created: the refusal reads nothing from Postgres. The other start
+checks and their fixes are in
 [Debezium-compatible output](/docs/using/guides/debezium-compatible-output#start-checks).
 
 ## 7. Cut over
@@ -715,26 +760,36 @@ done
 
 ```shell
 ./writer.sh 300 2000 &
-export PG_PASSWORD=postgres
-conduit run --pipelines.path ./pipelines --db.type badger --db.badger.path ./conduit.db \
+export KC_SHOP_CDC_SOURCE_URL="host=127.0.0.1 port=56301 user=postgres password=postgres dbname=shop search_path=public"
+export KC_SHOP_CDC_DEBEZIUM_COMPAT=2.6 KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS=false
+export KC_SHOP_CDC_DESTINATION_SERVERS=127.0.0.1:56302
+conduit run --pipelines.path conduit-migration/pipelines --db.type badger --db.badger.path ./conduit.db \
   --api.http.address 127.0.0.1:56305 --api.grpc.address 127.0.0.1:56306 \
-  --api.kafka-connect.address 127.0.0.1:56304 --env.allow PG_PASSWORD
+  --api.kafka-connect.address 127.0.0.1:56304 \
+  --env.allow KC_SHOP_CDC_SOURCE_URL,KC_SHOP_CDC_DEBEZIUM_COMPAT,KC_SHOP_CDC_DEBEZIUM_EXTENDED_HEADERS,KC_SHOP_CDC_DESTINATION_SERVERS
 ```
+
+In production, fill the variables from your secret store, not from the shell history. A value
+in `KC_SHOP_CDC_SOURCE_URL` with a space, a quote, a backslash or `=` must be single-quoted
+inside the string, as `secrets.env.template` says.
 
 `conduit run` stays in the foreground; use a second terminal for the rest of this part.
 Conduit's log, from the lines that matter (colors and stack traces removed, long lines cut):
 
 ```text
-2026-12-06T16:45:35+00:00 INF destination connector plugin successfully started connector_id=shop-cdc:kafka
-2026-12-06T16:45:35+00:00 INF kafka connect REST API started address=127.0.0.1:56304
-2026-12-06T16:45:35+00:00 WRN every role that can connect may call pg_logical_emit_message(boolean, text, text) and write logical decoding messages into the WAL. The connector's slot identity beacons are authenticated … code=postgres.source.slot_beacon_public
-2026-12-06T16:45:35+00:00 INF Starting logical replication at 0/19E4458 … slot=conduit_shop_cdc
-2026-12-06T16:45:35+00:00 INF Logical replication started … slot=conduit_shop_cdc
-2026-12-06T16:45:35+00:00 INF source connector plugin successfully started connector_id=shop-cdc:pg
+2026-12-07T23:22:43+00:00 INF kafka connect REST API started address=127.0.0.1:56304
+2026-12-07T23:22:43+00:00 INF destination connector plugin successfully started connector_id=shop-cdc:destination
+2026-12-07T23:22:43+00:00 WRN every role that can connect may call pg_logical_emit_message(boolean, text, text) and write logical decoding messages into the WAL. The connector's slot identity beacons are authenticated … code=postgres.source.slot_beacon_public
+2026-12-07T23:22:43+00:00 INF Starting logical replication at 0/19CA3F0 … slot=conduit_shop_cdc_2ec34334
+2026-12-07T23:22:43+00:00 INF Logical replication started … slot=conduit_shop_cdc_2ec34334
+2026-12-07T23:22:43+00:00 INF source connector plugin successfully started connector_id=shop-cdc:source
 ```
 
-`Starting logical replication at 0/19E4458` is `C`. The warning is a hardening note about
-`pg_logical_emit_message`; the connector's own beacons are authenticated.
+`Starting logical replication at 0/19CA3F0` is `C`. The warning is a hardening note about
+`pg_logical_emit_message`; the connector's own beacons are authenticated. The log also has a
+deprecation warning for the classic engine, and two warnings from the destination that
+records carry no schema, which is expected here: the encoder has already turned each record
+into Debezium's bytes.
 
 ```shell
 curl -s localhost:56305/v1/pipelines/shop-cdc | jq -c .state
@@ -743,10 +798,10 @@ psql "$PG" -c "select slot_name, active, confirmed_flush_lsn from pg_replication
 
 ```text
 {"status":"STATUS_RUNNING","error":"","stoppedReason":"STOPPED_REASON_UNSPECIFIED"}
-    slot_name     | active | confirmed_flush_lsn 
-------------------+--------+---------------------
- shop_cdc         | t      | 0/19E7650
- conduit_shop_cdc | t      | 0/19E4490
+         slot_name         | active | confirmed_flush_lsn 
+---------------------------+--------+---------------------
+ shop_cdc                  | t      | 0/19CD338
+ conduit_shop_cdc_2ec34334 | t      | 0/19CA428
 (2 rows)
 ```
 
@@ -773,24 +828,24 @@ done
 ```
 
 ```text
-0/19EE310
-M=0/19EE310 (27190032)
-lsn_commit=27186776
-lsn_commit=27189088
-lsn_commit=27191104
+0/19D14D8
+M=0/19D14D8 (27071704)
+lsn_commit=27067408
+lsn_commit=27069352
+lsn_commit=27071704
 ```
 
-Then check that both slots are at or past `C` (`0/19E4458` from the log):
+Then check that both slots are at or past `C` (`0/19CA3F0` from the log):
 
 ```shell
-psql "$PG" -c "select slot_name, active, confirmed_flush_lsn, confirmed_flush_lsn >= '0/19E4458' as at_or_past_c from pg_replication_slots"
+psql "$PG" -c "select slot_name, active, confirmed_flush_lsn, confirmed_flush_lsn >= '0/19CA3F0' as at_or_past_c from pg_replication_slots"
 ```
 
 ```text
-    slot_name     | active | confirmed_flush_lsn | at_or_past_c 
-------------------+--------+---------------------+--------------
- shop_cdc         | t      | 0/19F0858           | t
- conduit_shop_cdc | t      | 0/19ED658           | t
+         slot_name         | active | confirmed_flush_lsn | at_or_past_c 
+---------------------------+--------+---------------------+--------------
+ shop_cdc                  | t      | 0/19D14D8           | t
+ conduit_shop_cdc_2ec34334 | t      | 0/19CDFD8           | t
 (2 rows)
 ```
 
@@ -807,13 +862,13 @@ psql "$PG" -c "select slot_name, active from pg_replication_slots"
 
 ```text
 HTTP/1.1 204 No Content
-Date: Mon, 07 Dec 2026 00:46:01 GMT
+Date: Tue, 08 Dec 2026 07:23:05 GMT
 Server: Jetty(9.4.53.v20231009)
 {"name":"shop-cdc","connector":{"state":"STOPPED","worker_id":"172.18.0.4:8083"},"tasks":[],"type":"source"}
-    slot_name     | active 
-------------------+--------
- shop_cdc         | f
- conduit_shop_cdc | t
+         slot_name         | active 
+---------------------------+--------
+ shop_cdc                  | f
+ conduit_shop_cdc_2ec34334 | t
 (2 rows)
 ```
 
@@ -828,18 +883,18 @@ psql "$PG" -c "select count(*) as orders, max(id) from orders" \
 ```text
  orders | max  
 --------+------
-    573 | 2300
+    288 | 2300
 (1 row)
 
-    slot_name     | active | retained_wal 
-------------------+--------+--------------
- shop_cdc         | f      | 68 kB
- conduit_shop_cdc | t      | 20 kB
+         slot_name         | active | retained_wal 
+---------------------------+--------+--------------
+ shop_cdc                  | f      | 26 kB
+ conduit_shop_cdc_2ec34334 | t      | 26 kB
 (2 rows)
 ```
 
 Alert on `retained_wal` and on free disk where `pg_wal` lives until you drop Debezium's slot
-(Part 10). The lab database is idle, so 68 kB is all it holds; a busy one holds what it
+(Part 10). The lab database is idle, so 26 kB is all it holds; a busy one holds what it
 wrote since the stop.
 
 ## 8. Verify
@@ -916,19 +971,19 @@ python3 verify.py orders.txt db-orders.txt 2001 2300
 ```
 
 ```text
-messages in topic:           1013
+messages in topic:           575
 ids 2001..2300 with no create:  0
-ids 2001..2300 created twice:   176
-rows in table / replay:      573 / 573
+ids 2001..2300 created twice:   139
+rows in table / replay:      288 / 288
 rows only in table:          0
 rows only in replay:         0
 rows with a different status: 0
 ```
 
-None of the 300 orders is missing. 176 were created twice: those are the changes Conduit
+None of the 300 orders is missing. 139 were created twice: those are the changes Conduit
 and Debezium both wrote between `C` and the stop. The replay of the topic equals the table
-row for row. I also checked every update, delete and tombstone the writer made, 780 events
-in all with the first writer's: none missing, 229 delivered more than once. The replay
+row for row. I also checked every insert, update, delete and tombstone the writer made, 390
+events in all: none missing, 181 delivered more than once. The replay
 matching here does not prove it always will: in the overlap window, two producers can put an
 older change after a newer one, and this run did not.
 
@@ -943,7 +998,7 @@ kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic shop.public.
 ```
 
 ```text
-{"op":"c","after":{"id":9001,"customer_id":3,"total":"BLA=","status":"new","created_at":"2026-12-07T00:51:01.126270Z"},"source":{"name":"shop","table":"orders","lsn":27241688}}
+{"op":"c","after":{"id":9001,"customer_id":3,"total":"BLA=","status":"new","created_at":"2026-12-08T07:23:47.323738Z"},"source":{"name":"shop","table":"orders","lsn":27117288}}
 ```
 
 ### 8.2 The bytes equal Debezium's
@@ -953,19 +1008,26 @@ the changes Conduit alone wrote after the stop. Each now exists in the topic fro
 production, do not resume Debezium after a cutover: it writes duplicates, and you would
 also have to stop it again before dropping the slot.
 
+Dump the topic again first, so the dump has order 9001 from Conduit, then resume:
+
 ```shell
+dump() {
+  kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic shop.public.orders \
+    --from-beginning --timeout-ms 8000 --property print.partition=true --property print.offset=true \
+    --property print.key=true --property print.headers=true 2>/dev/null
+}
+dump > before-resume-orders.txt
 curl -s -i -X PUT localhost:56303/connectors/shop-cdc/resume | head -1
 sleep 20
-kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic shop.public.orders \
-  --from-beginning --timeout-ms 8000 --property print.partition=true --property print.offset=true \
-  --property print.key=true --property print.headers=true 2>/dev/null > after-resume-orders.txt
-python3 compare.py orders.txt after-resume-orders.txt
+dump > after-resume-orders.txt
+python3 compare.py before-resume-orders.txt after-resume-orders.txt
 ```
 
 ```text
-written by Conduit alone:           1013
-added by Debezium after the resume: 143
-  same bytes after masking ts_*:    143
+HTTP/1.1 202 Accepted
+written by Conduit alone:           576
+added by Debezium after the resume: 58
+  same bytes after masking ts_*:    58
   different:                        0
   no Conduit counterpart:           0
 ```
@@ -1057,7 +1119,7 @@ curl -s $K/connector-plugins | jq -c '.[]|{class,type}'
 ```
 
 ```text
-{"version":"(devel)","commit":"unknown","kafka_cluster_id":"conduit"}
+{"version":"v0.0.0-20261208065616-6ba6b87cc563","commit":"6ba6b87cc5632ffc8b7db7488c787b446bf2d62a","kafka_cluster_id":"conduit"}
 
 []
 
@@ -1086,8 +1148,8 @@ curl -s -w ' HTTP %{http_code}\n' $K/connectors/shop-cdc
 ```
 
 `GET /connector-plugins` lists the classes `migrate` has rules for, not the classes a create
-accepts. A create is accepted only when the translation has no blocking finding, and the first
-thing it refuses is a literal secret:
+accepts. A create is accepted only when every blocking finding is one you name in a header (below),
+and the first thing it refuses is a literal secret:
 
 ```shell
 curl -s -X POST -H 'Content-Type: application/json' $K/connectors -d @kc/shop-cdc.json
@@ -1098,7 +1160,7 @@ curl -s -X POST -H 'Content-Type: application/json' $K/connectors -d @kc/shop-cd
 ```
 
 With the password as a reference, the config reaches the translator, which has the same findings
-as Part 4:
+as Part 4 (the API cuts each finding short):
 
 ```shell
 jq '.config["database.password"]="${file:/secrets/db.properties:password}"' kc/shop-cdc.json > shop-cdc-ref.json
@@ -1108,21 +1170,36 @@ curl -s -X POST -H 'Content-Type: application/json' $K/connectors -d @shop-cdc-r
 ```text
 kc.rest.translation_blocked
 the connector config of shop-cdc cannot be translated exactly, so no pipeline was created. Blocking findings:
-config.key.converter [kc.key_unsupported]: This converter is not translated by this version of migrate; the wire format of keys would differ.
-config.topic.prefix [kc.target_capability_missing]: topic.prefix becomes debezium.topic.prefix, which requires the Debezium-compatible output mode (debezium.enabled on builtin:postgres); that setting is not in the released connector.
-config.value.converter [kc.key_unsupported]: This converter is not translated by this version of migrate; the wire format of values would differ. (and 2 more, see report)
+config.publication.autocreate.mode [kc.debezium_mode_refused]: Debezium streams the publication named by publication.name, and uses it as it finds it when it exists (always with disabled). Since Postgres 15 such a publication can carry a column list or a row filt...
+kc.setting_required [kc.setting_required]: The Kafka Connect config does not say which Debezium version wrote the topics, and the Debezium output differs between versions (the source block of every event). The pipeline sets debezium.compat to ...
+kc.setting_required [kc.setting_required]: The config does not set extended.headers.enabled, whose default depends on the Debezium version (true from 3.3, false before), and the encoder writes the four __debezium.context.* headers only when it... (and 3 more, see report)
 ```
 
-I tried one connector of each of four classes: Debezium Postgres, the Confluent JDBC sink, the
-Elasticsearch sink and a `MirrorSourceConnector`. All four were refused with
-`kc.rest.translation_blocked`. That is not particular to these four: every class the API lists
-carries a blocking finding that no config removes, and none of the 96 real connector configs in
-Conduit's migration test corpus creates a connector
-([#3687](https://github.com/ConduitIO/conduit/pull/3687)). There is no way to accept a gap
-through REST. So today the REST API is a way to point read-only tooling at Conduit, not a way to
-create real connectors.
+The REST form of `--accept-gap-code` is the `Conduit-Accept-Gap-Codes` header. There is no
+blanket accept over REST, so the `kc.setting_required` entries, which the CLI takes with plain
+`--accept-gaps`, cannot be accepted. Naming the three codes from Part 6 leaves those:
 
-Because no real connector could be created, I could not exercise `DELETE`. The default is
+```shell
+curl -s -X POST -H 'Content-Type: application/json' \
+  -H 'Conduit-Accept-Gap-Codes: kc.debezium_mode_refused,kc.publication_unverified,kc.resume_unavailable' \
+  $K/connectors -d @shop-cdc-ref.json | jq -r '.conduit_code, .message'
+```
+
+```text
+kc.rest.translation_blocked
+the connector config of shop-cdc cannot be translated exactly, so no pipeline was created. Blocking findings:
+kc.setting_required [kc.setting_required]: The Kafka Connect config does not say which Debezium version wrote the topics, and the Debezium output differs between versions (the source block of every event). The pipeline sets debezium.compat to ...
+kc.setting_required [kc.setting_required]: The config does not set extended.headers.enabled, whose default depends on the Debezium version (true from 3.3, false before), and the encoder writes the four __debezium.context.* headers only when it...
+kc.setting_required [kc.setting_required]: The builtin:kafka destination requires servers, and no key of the Kafka Connect config sets it; the pipeline references ${KC_SHOP_CDC_DESTINATION_SERVERS} instead.
+```
+
+A Debezium Postgres connector cannot be created through REST, whatever the header names. Of
+the classes `GET /connector-plugins` lists, only the JDBC sink can be created today, by naming
+its gaps; the others each carry a finding no code accepts. Migrate them with
+`conduit migrate kafka-connect` and provision the result, as this guide does. The
+[reference](/docs/using/guides/kafka-connect-rest-api) has the table.
+
+Because no connector was created here, I did not exercise `DELETE`. The default is
 `--api.kafka-connect.delete-mode refuse`: a connector that has run answers `409`
 `kc.rest.delete_discards_offsets` and nothing is stopped or deleted, because deleting a
 Conduit pipeline deletes its position and a connector created again would read its source
@@ -1155,9 +1232,9 @@ HTTP 204
 (1 row)
 
 DROP PUBLICATION
-    slot_name     | active 
-------------------+--------
- conduit_shop_cdc | t
+         slot_name         | active 
+---------------------------+--------
+ conduit_shop_cdc_2ec34334 | t
 (1 row)
 ```
 
@@ -1186,10 +1263,11 @@ Tear the lab down with
 
 | You see | Cause and fix |
 | --- | --- |
-| `failed to resolve setting "url": environment variable PG_PASSWORD is not in the operator allowlist (env.allow)`, pipeline `STATUS_RECOVERING` | A `${VAR}` expands only for names in `--env.allow` (repeatable). Add the name and restart. See [Configuration](/docs/configuration). |
+| `failed to resolve setting "url": environment variable KC_SHOP_CDC_SOURCE_URL is not in the operator allowlist (env.allow)`, pipeline `STATUS_RECOVERING` | A `${VAR}` expands only for names in `--env.allow`. Add every name `secrets.env.template` lists and restart. See [Configuration](/docs/configuration). |
 | `could not load standalone connector plugin … fork/exec …/connectors/shop-cdc.json: permission denied` | Conduit read your `./connectors` directory as plugins. Move the Kafka Connect JSON elsewhere. |
 | `kc.offsets_not_migrated` with `postgres.import.snapshot_in_progress` | Debezium's committed offset is from its snapshot. Let it commit a streaming offset (one change), then read again. |
 | `postgres.import.delivery_unconfirmed` | The pipeline sets `logrepl.import.debeziumOffset` without `confirmNoSkippedRecords`. Part 5 says what the confirmation means. Do not set it to make the error go away. |
+| `postgres.source.truncate_refused` | A `TRUNCATE` ran on a captured table. Debezium would have skipped it; the pipeline stops, and the removed rows are still downstream. Repair what the consumers hold, start once with `logrepl.allowTruncateSkip: true`, then remove it. Keep it set only if skipping every `TRUNCATE` is acceptable. |
 | `runs in Debezium mode but the pipeline has no debezium.encode processor` | Add the encoder as the last processor of the Kafka destination. Other start checks: [Debezium-compatible output](/docs/using/guides/debezium-compatible-output#start-checks). |
 | `retained_wal` of Debezium's stopped slot keeps growing | The slot holds WAL from its `restart_lsn`. Resume the connector, or drop the slot once you will not roll back. |
 
