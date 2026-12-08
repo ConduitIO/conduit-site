@@ -235,12 +235,12 @@ func (cmd *CommandRegistry) processAllowedRepositories(ctx context.Context, repo
 
 		repoInfo, err := cmd.fetchRepoInfo(ctx, repo)
 		if err != nil {
-			return fmt.Errorf("failed to fetch repository info for %q: %w", repo, err)
+			return fmt.Errorf("failed to fetch repository info for %s/%s: %w", repo.User, repo.Repo, err)
 		}
 
 		releases, err := cmd.fetchReleases(ctx, repo)
 		if err != nil {
-			return fmt.Errorf("failed to fetch releases for %q: %w", repo, err)
+			return fmt.Errorf("failed to fetch releases for %s/%s: %w", repo.User, repo.Repo, err)
 		}
 
 		repoInfo.Releases = releases
