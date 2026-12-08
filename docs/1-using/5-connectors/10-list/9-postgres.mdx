@@ -68,7 +68,7 @@ import Tooltip from '@mui/material/Tooltip';
 
 :::note Built in to Conduit v0.23
 
-Conduit v0.23 bundles this connector at v0.25.1. Since v0.25.0 it has a Debezium output
+Conduit v0.23 bundles this connector at v0.25.2. Since v0.25.0 it has a Debezium output
 mode (the `debezium.*` settings, off by default, with the `debezium.encode`
 processor and the Kafka destination) that writes the change events Debezium
 Postgres writes; see
@@ -80,6 +80,24 @@ A source that sets `logrepl.import.debeziumOffset` is refused with
 [Debezium offset import](/docs/using/guides/migrate-kafka-connect#debezium-offset-import)
 before you set it: set without the conditions it lists, it can lose records
 silently.
+
+v0.25.2 stops at things earlier versions skipped or changed silently, so an
+existing pipeline can fail on its first start or at its next `TRUNCATE`:
+
+- A `TRUNCATE` stops the logical replication source with
+  `postgres.source.truncate_refused`, and a publication that does not publish
+  `truncate` is refused at start with
+  `postgres.source.publication_skips_truncate`.
+- The destination refuses a value a column would change (a fraction written to
+  an integer column, a sub-microsecond time) with
+  `postgres.destination.value_not_representable`.
+- A slot past a position written by v0.17.4 or earlier, and on Postgres 13 or
+  a standby a slot past the saved position, is refused
+  (`postgres.source.slot_identity_unverified`,
+  `postgres.source.slot_identity_unverifiable`).
+
+Each fix is in the connector's
+[Upgrading to v0.25.2](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.25.2/README.md#upgrading-to-v0252).
 
 :::
 
