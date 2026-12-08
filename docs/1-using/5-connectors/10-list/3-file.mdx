@@ -161,8 +161,7 @@ format, which v0.10.x cannot read.
 > before it starts: if the file ends with a newline, create an empty
 > `<path>.committed` next to it (`touch <path>.committed`, with the output's
 > mode); if a crash may have left a partial last line, inspect the end of
-> the file and remove the partial record, or set `allowTruncateUncommitted:
-> true` for the first start to have `Open` cut the output back to its last
+> the file and remove the partial record, or set `allowTruncateUncommitted: true` for the first start to have `Open` cut the output back to its last
 > newline (and unset it afterwards). An output the destination wrote itself
 > (v0.13.0 or later) already has `<path>.committed` and is unaffected,
 > except that a v0.13.0 marker followed by bytes is refused too (see
