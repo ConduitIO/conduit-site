@@ -53,15 +53,37 @@ Every key of each class is classified, and an unknown key stays blocking as
 
 Limits that apply to the classes that are covered:
 
-- **Offsets are not imported by the pipeline migrate writes.** The report carries
-  `kc.offsets_not_migrated`, which is blocking: a migrated Postgres pipeline
-  re-snapshots and a Kafka pipeline reads from the beginning, unless you accept
-  that with `--accept-gaps`. `--import-offset --dry-run` reads and plans an
-  import; see [Debezium offset import](#debezium-offset-import).
-- **Debezium connectors are not rewritten to Debezium-compatible output yet.**
-  Every Debezium migration carries the blocking `kc.output_shape_differs` note.
-  The output exists (see [Debezium-compatible output](/docs/using/guides/debezium-compatible-output)),
-  but `migrate` does not write it.
+- **Offsets are not imported by the pipeline migrate writes.** A
+  `MirrorSourceConnector` pipeline carries the blocking `kc.offsets_not_migrated`:
+  depending on `auto.offset.reset` it copies again what MirrorMaker copied, or
+  skips what was written before it starts. Read the note; plain `--accept-gaps`
+  accepts it. A Debezium Postgres pipeline starts at its own new replication slot
+  (below). `--import-offset --dry-run` reads and plans an import; see
+  [Debezium offset import](#debezium-offset-import).
+- **Debezium Postgres is written in Debezium-compatible output mode.** A
+  connector without `transforms` gets `debezium.*` settings on the Postgres
+  source, `debezium.encode` on the Kafka destination with the converter settings,
+  `snapshotMode: never`, `acks: all`, the halting dead-letter queue, and its own
+  `logrepl.slotName` and `logrepl.publicationName`. Four entries always block:
+  - `kc.setting_required` for `debezium.compat` and the extended-headers default,
+    which no connector config states. The pipeline reads them from variables;
+    `--accept-gaps` accepts these entries, and you fill the variables.
+  - `kc.resume_unavailable`: the pipeline starts at its own slot, not at
+    Debezium's offset. Use the overlap handoff (start the pipeline while Debezium
+    runs, stop Debezium once its offset has passed the new slot's start).
+  - `kc.publication_unverified`: from Postgres 15 Debezium's publication can
+    carry a column list or a row filter, and the pipeline's own publication over
+    whole tables would publish what it left out. Check
+    `pg_publication_tables` (`attnames` every column, `rowfilter` empty) first.
+
+  The last two need `--accept-gap-code`. Settings the encoder cannot reproduce
+  (`publication.autocreate.mode`, `decoderbufs`, non-default handling modes,
+  `skipped.operations`, column filters, a `table.include.list` pattern and more)
+  are refused with `kc.debezium_mode_refused`, which also needs
+  `--accept-gap-code`. The report also says that the pipeline stops at a
+  `TRUNCATE`, where Debezium skips it (`postgres.source.truncate_refused`;
+  `logrepl.allowTruncateSkip: true` is the opt-in, and `migrate` never sets it).
+  Debezium MySQL still carries the blocking `kc.output_shape_differs`.
 - **S3 sink migrations are blocked** on `kc.output_shape_differs` unless you
   pass `--accept-gaps`, because `migrate` does not yet use the S3 connector's
   Kafka Connect style formats and partitioners.
@@ -71,7 +93,7 @@ Limits that apply to the classes that are covered:
 For a `MirrorSourceConnector`, `migrate` writes the Kafka mirror settings:
 `emitMirrorMetadata: "true"` on the source and `mirror: "true"` on the
 destination, with both plugin references pinned to the built-in Kafka connector
-version of the binary that ran the migration (`builtin:kafka@v0.20.0` in Conduit
+version of the binary that ran the migration (`builtin:kafka@v0.20.1` in Conduit
 v0.23). Records keep their key, value, topic name, partition, headers and
 timestamp. The settings are written only when the built-in Kafka connector
 declares what mirror mode needs; otherwise the output is blocking
@@ -95,13 +117,13 @@ key can carry:
 
 Topic configs, ACLs and consumer offsets still do not migrate. The note also
 names the minimum Conduit version for the file: the first release whose built-in
-Kafka connector is the pinned one (v0.23.0 for `builtin:kafka@v0.20.0`), whatever
+Kafka connector is the pinned one (v0.23.0 for `builtin:kafka@v0.20.1`), whatever
 build ran the migration. Because the plugin references are pinned, a Conduit whose
 built-in Kafka connector is any other version refuses the file with a
 plugin-not-found error. To run the file on a newer Conduit, run `migrate` again
 with that Conduit, or check that its built-in Kafka connector is the pinned
 version and change the version after `@`. The
-connector's [mirror runbook](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.20.0/docs/operations/kafka-mirror.md)
+connector's [mirror runbook](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.20.1/docs/operations/kafka-mirror.md)
 has every refusal.
 
 Client keys that `migrate` used to report as "None needed" are now classified:
@@ -303,8 +325,9 @@ as for a lost slot.
   check and compare Kafka Connect configs offline, whether or not you migrate.
 - The [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api) serves
   tools such as Kafka UI and the Terraform provider. It uses the same translation
-  rules and has no way to accept a gap, so no real connector class can be created
-  through it today.
+  rules. A create accepts named gaps through the `Conduit-Accept-Gap-Codes`
+  header but has no blanket accept, so only the JDBC sink can be created through
+  it today.
 - Cutover automation has no release scheduled.
 
 ![scarf pixel conduit-site-docs-using-guides](https://static.scarf.sh/a.png?x-pxid=53743422-c614-4e45-acaa-f1f9f604321e)
