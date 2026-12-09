@@ -36,9 +36,11 @@ loopback only. Replace `pipelines/quickstart.yaml` with your own pipeline to go 
 
 - **Pin the image by version** and [verify its signature](https://github.com/ConduitIO/conduit/blob/main/docs/releases.md#verifying-a-release).
   Do not run `latest`.
-- **Stop timeout above 30 seconds.** On `SIGTERM` Conduit drains in-flight records and saves its position, and gives
-  up after 30 seconds. The examples set 45 seconds so the orchestrator does not `SIGKILL` a drain in progress. A
-  `SIGKILL` loses nothing already acknowledged (records replay from the last saved position), but it is the fallback.
+- **Stop timeout above `shutdown.timeout`.** On `SIGTERM` Conduit drains in-flight records and saves its position, and
+  gives up after `shutdown.timeout`, 30 seconds unless you set it. The examples set 45 seconds so the orchestrator does
+  not `SIGKILL` a drain in progress. If you raise `shutdown.timeout`, raise the stop timeout with it (on Kubernetes,
+  `terminationGracePeriodSeconds`, which also defaults to 30 seconds). A `SIGKILL` loses nothing already acknowledged
+  (records replay from the last saved position), but it is the fallback. See [Shutdown](/docs/using/other-features/shutdown).
 - **Keep state on durable storage.** Pipeline positions live in Conduit's database. On an ephemeral filesystem a
   restart replays from the start of the source.
 - **Probe `/healthz` for liveness and `/readyz` for readiness.** See [health and readiness](/docs/using/other-features/health-and-readiness).

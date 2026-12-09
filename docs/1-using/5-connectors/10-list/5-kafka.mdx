@@ -66,14 +66,34 @@ import Tooltip from '@mui/material/Tooltip';
   />
 </Box>
 
-:::note v0.21
+:::note Built in to Conduit v0.23
 
-Kafka-to-Kafka mirror mode (the `mirror` destination setting, which preserves
-key, value, headers, partition and timestamp) and the Redpanda profile are part
-of the v0.21 release train. The connector is certified against
-acceptance-suite v2 in v0.21. `conduit migrate kafka-connect` does not turn
-mirror mode on: a MirrorMaker 2 migration keeps key, value and topic name, not
-partition, headers or timestamp.
+Conduit v0.23 bundles this connector at v0.20.1. Its `mirror` destination
+setting (Kafka to Kafka, keeping key, value, headers, partition and timestamp)
+fails closed where earlier releases carried on:
+
+- A mirror pipeline is refused at `Open` with `KAFKA_MIRROR_RECOVERY_UNBOUNDED`
+  while Conduit's `pipelines.error-recovery.max-same-record-retries` is still
+  `-1`. Set it to 1 or more (10 is a reasonable start) in Conduit's own
+  configuration, then restart.
+- `KAFKA_MIRROR_RECREATION_UNVERIFIABLE` and `KAFKA_TOPIC_CONFIG_UNREADABLE`
+  refuse the pipeline when the broker cannot show that the destination topic
+  was not dropped and created again, or when its configuration cannot be read.
+- A record the destination topic's timestamp type, timestamp bounds,
+  retention or `max.message.bytes` would make the broker refuse or delete is
+  refused (`KAFKA_TIMESTAMP_TYPE_LOG_APPEND`, `KAFKA_TIMESTAMP_OUT_OF_RANGE`,
+  `KAFKA_TIMESTAMP_OLDER_THAN_RETENTION`, `KAFKA_RECORD_TOO_LARGE`) and not
+  written.
+
+Each code, its cause and its fix are in the connector's
+[mirror runbook](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.20.1/docs/operations/kafka-mirror.md).
+`conduit migrate kafka-connect` now turns mirror mode on for a
+`MirrorSourceConnector`; see
+[Migrating from Kafka Connect](/docs/using/guides/migrate-kafka-connect#kafka-to-kafka-mirrormaker).
+
+The destination also writes the message plans that
+[Debezium-compatible output](/docs/using/guides/debezium-compatible-output)
+needs.
 
 :::
 

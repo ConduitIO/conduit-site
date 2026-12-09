@@ -50,6 +50,8 @@ This page is the exhaustive command reference. For narrower how-tos, see:
 | `conduit mcp` | | — | Run Conduit's MCP server for AI agents |
 | `conduit generate` | | offline (calls an LLM provider) | Generate a pipeline config file from a plain-language description |
 | `conduit migrate kafka-connect` | | offline | Translate Kafka Connect connector configs into Conduit pipelines plus a compatibility report |
+| `conduit kc lint` | | offline | Lint Kafka Connect connector configs |
+| `conduit kc diff` | | offline | Diff two versions of Kafka Connect connector configs and check schema compatibility |
 | `conduit open docs` | `docs` | offline | Open the Conduit documentation in a browser |
 | `conduit config` | | offline | Show the resolved configuration |
 | `conduit version` | | offline | Print the Conduit version |
@@ -105,6 +107,12 @@ flag/env/config-file reference — highlights relevant here:
 | `--pipelines <path>` | Alias for `--pipelines.path`. |
 | `--api.allow-live-restart-apply` | Authorize `pipelines apply`/MCP `apply` (from any client) to drain-and-restart a **running** pipeline. Off by default. See [Deploy and apply](/docs/using/pipelines/deploy-apply). |
 | `--config.path` | Path to `conduit.yaml`. |
+| `--shutdown.timeout` | Total time the process may take to stop after `SIGTERM` or `SIGINT`. Default `30s`, minimum `1s`. See [Shutdown](/docs/using/other-features/shutdown). |
+| `--pipelines.error-recovery.max-same-record-retries` | Restarts allowed per source after a nack with no new record acknowledged, before the pipeline degrades. Default `-1` (off). See [Pipeline recovery](/docs/using/other-features/pipeline-recovery#a-record-that-keeps-failing-poison-records). |
+| `--api.kafka-connect.address` | Serve the [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api) at this address. Off by default. |
+| `--api.kafka-connect.delete-mode` | What `DELETE` does to a Kafka Connect connector that has run: `refuse` (default) or `soft`. |
+| `--preview.pipeline-arch-v2` | Run pipelines on the arch-v2 engine. It becomes the default in v0.24; the classic engine is [deprecated](/docs/using/other-features/classic-engine-deprecation). |
+| `--dev.mutexprofile <file>` | Write a mutex profile on graceful shutdown. It slows contended paths, so do not take performance numbers from a run that sets it. |
 
 `--dev` is self-authorizing (running `--dev` and watching the output **is** the
 authorization) — it does not set `--api.allow-live-restart-apply`, which stays
@@ -117,7 +125,10 @@ conduit run --dev --pipelines.path ./pipelines --dev.json
 ```
 
 Exit codes: `0` on a graceful single `SIGINT`/`SIGTERM`; `130`/`143` on a
-forced second signal (`128 + signum`). See [Exit codes](/docs/using/other-features/exit-codes).
+forced second signal (`128 + signum`). With `--preview.pipeline-arch-v2`, a stop
+that cannot drain inside `shutdown.timeout` exits `1` with
+`lifecycle_v2.shutdown_forced`. See [Exit codes](/docs/using/other-features/exit-codes)
+and [Shutdown](/docs/using/other-features/shutdown).
 
 ### `conduit init`
 
@@ -211,8 +222,31 @@ Turns a plain-language description into a pipeline configuration file. Every can
 checked with the offline validate engine (including that each referenced plugin exists) and
 with a deterministic intent check before it is shown or written; failures are retried with the
 findings, up to `--max-retries`. It never deploys: it writes a file, and deploying it is the
-usual `conduit pipelines deploy` step. Preview in v0.20: it picks connectors reliably but often
-leaves out requested processor steps, so review what it writes.
+usual `conduit pipelines deploy` step.
+
+It writes plain connector-to-connector pipelines only, and accepts one request shape, in
+English:
+
+```text
+<verb> [all] [<noun>] from <connector> [<name>] to <connector> [<name>]
+```
+
+`<verb>` is `copy`, `move`, `sync`, `send`, `stream`, `replicate`, `archive` or `backup`;
+`<noun>` is `data`, `records`, `rows`, `events`, `messages`, `objects`, `files` or `changes`;
+`<connector>` is a built-in connector or an alias such as `pg`; `<name>` is optional and is
+`table`, `topic`, `bucket`, `collection`, `index`, `queue`, `file` or `path` followed by one
+plain name (letters, `_`, `-` and `.`, no digits, no word such as `top`, `first`, `new` or
+`live`). Anything else is refused before any provider call with
+`generate.sensitive_intent_unsupported` (exit 2), and the message lists the words that did not
+fit: a modifier ("copy archived customers"), a number, a trailing clause, or another wording
+("read from postgres and write to kafka"). A generated pipeline is refused too, and not written,
+if it has a processor other than the unwrap, JSON and Avro encode and decode processors, a
+connector setting outside a short list of connection and location settings, or a
+dead-letter-queue block. A pipeline that would read what it writes is refused with
+`generate.self_loop` (exit 2). There is no flag to bypass either check. Every success says that
+records are copied unchanged; `--json` carries `result.recordsUnchanged` and `result.notice`. To
+remove a field or filter rows, generate the plain pipeline, add the processor by hand and run
+`conduit pipelines validate`.
 
 Needs a provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama server
 (`OLLAMA_HOST`, default `http://localhost:11434`). With more than one available, choose with
@@ -229,13 +263,14 @@ Needs a provider: `ANTHROPIC_API_KEY`, `OPENAI_API_KEY`, or a local Ollama serve
 | `--no-color` | Disable colored output. |
 
 ```shell
-conduit generate "read from postgres and write new rows to s3 as json"
-conduit generate "stream orders from postgres into kafka, only orders over 100" --out orders.yaml
-conduit generate "sync kafka into postgres" --provider anthropic --json
+conduit generate "copy all records from postgres to s3"
+conduit generate "stream events from postgres table orders to kafka topic orders_copy" --out orders.yaml
+conduit generate "sync messages from kafka to postgres" --provider anthropic --json
 ```
 
-Error codes include `generate.no_provider_configured`, `generate.validate_failed`,
-`generate.semantic_mismatch` and `generate.destination_exists`. See
+Error codes include `generate.sensitive_intent_unsupported`, `generate.self_loop`,
+`generate.no_provider_configured`, `generate.validate_failed`, `generate.semantic_mismatch` and
+`generate.destination_exists`. See
 [Generate a pipeline from a description](/docs/using/pipelines/generate) for the full list and
 how provider selection works.
 
@@ -255,6 +290,25 @@ conduit migrate kafka-connect --worker connect-distributed.properties ./connecto
 
 Exit codes: `0` no entry blocks · `2` an entry blocks or input is invalid · `3`
 an output file cannot be written · `1` internal error.
+
+### `conduit kc lint` and `conduit kc diff`
+
+Offline, read-only commands over Kafka Connect connector configs. They need no
+Conduit server and no Kafka Connect cluster. `kc lint` runs 17 rules over one or
+more configs (plaintext secrets, unknown and deprecated keys,
+`errors.tolerance=all` without a dead-letter queue, Debezium settings that lose
+events, KIP-1188 override risks against a `--worker` file); `kc diff` compares
+two versions of a config semantically and can check schemas against a registry.
+See [Lint and diff Kafka Connect configs](/docs/using/guides/kafka-connect-lint-and-diff).
+
+```shell
+conduit kc lint --worker connect-distributed.properties connectors/
+conduit kc diff --fail-on identity old/ new/
+```
+
+Exit codes: `0` no error finding (and, with `--strict`, no warning) · `2` a
+finding at or above the threshold, or invalid input · `3` (`kc diff` only) the
+registry is unreachable or refuses the credential · `1` internal error.
 
 ### `conduit open docs` (alias: `conduit docs`)
 
@@ -277,6 +331,7 @@ vars, and config file merged — using the same flags as `conduit run`.
 
 ```shell
 conduit config
+conduit config --json
 ```
 
 ### `conduit version`
@@ -285,7 +340,11 @@ Prints the current Conduit version.
 
 ```shell
 conduit version
+conduit version --json
 ```
+
+With `--json` the result is `{"version": ..., "os": ..., "arch": ...}` inside the
+usual envelope.
 
 ---
 

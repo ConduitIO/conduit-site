@@ -1,0 +1,96 @@
+---
+title: 'The classic pipeline engine is deprecated'
+sidebar_label: 'Classic engine deprecation'
+---
+
+Conduit has two pipeline engines. The classic engine is the default today.
+arch-v2, enabled with `--preview.pipeline-arch-v2`, is the engine Conduit is
+moving to. Conduit v0.23 starts the move; the plan is tracked in
+[ConduitIO/conduit#3499](https://github.com/ConduitIO/conduit/issues/3499).
+
+| Release | What changes |
+| --- | --- |
+| v0.23 | Nothing changes in how pipelines run. Conduit logs a warning at startup when the classic engine runs, and `conduit doctor` reports it. |
+| v0.24 | arch-v2 becomes the default. A hidden fallback to the classic engine stays for this release only. `--preview.pipeline-arch-v2` is accepted, ignored, and logs a warning. |
+| v0.25 | The classic engine and the fallback are removed. |
+| v0.26 | `--preview.pipeline-arch-v2` is removed. Starting Conduit with it fails. |
+
+Until the default flips, the classic engine runs exactly as before. The warning
+never changes an exit code, a pipeline status or which engine runs, and arch-v2
+never logs it.
+
+This page does not promise that stored positions and pipeline configs carry
+over between engines. Both engines write the same position format, but resuming
+a pipeline on the other engine is not yet tested in CI. Test your own pipelines,
+as below, before the default changes.
+
+## The warning
+
+Once per start on the classic engine, the log shows:
+
+```text
+the classic pipeline engine is deprecated: arch-v2 becomes the default in v0.24 and the classic engine is removed in v0.25 (...)
+```
+
+The log fields include `code=conduit.classic_engine_deprecated`, `engine=classic`,
+`source`, `flip_version=v0.24`, `removal_version=v0.25`,
+`flag_removal_version=v0.26` and `config_path=preview.pipeline-arch-v2`.
+
+`source` says why the classic engine runs:
+
+| `source` | Meaning | What to do |
+| --- | --- | --- |
+| `default` | Nothing selects an engine, so classic runs because it is the default. | Test on arch-v2 (below). There is nothing to remove. |
+| `explicit` | `preview.pipeline-arch-v2` is set to `false` in `conduit.yaml`, in `CONDUIT_PREVIEW_PIPELINE_ARCH_V2` or on the command line. | Test on arch-v2, then remove the setting or set it to `true`. |
+
+Conduit reads the choice from the command line, the environment and the config
+file. A library user who builds `conduit.Config` in code and leaves the field
+`false` is reported as `default`.
+
+`conduit doctor` reports the same thing as the check `engine.classic_deprecated`
+(`conduit doctor --check engine.classic_deprecated --json`). It is a warning, so
+it never fails `doctor` or changes its exit code.
+
+## Test your pipelines on arch-v2
+
+Run your pipelines with `--preview.pipeline-arch-v2` in a test environment, with
+the same pipeline files and connectors. These settings behave differently:
+
+- **Processor `workers`** is ignored. A processor runs one instance, so a
+  pipeline that relies on `workers > 1` for throughput will not get it.
+- **Dead-letter queue batching.** A dead-letter queue with `sdk.batch.size`
+  above 1 or `sdk.batch.delay` above 0 is refused at start with
+  `pipeline.archv2_destination_batching_unsupported`. Remove the setting.
+- **Non-literal `sdk.batch.*`.** A destination or dead-letter-queue `sdk.batch.*`
+  value given as an environment reference is refused at start with
+  `pipeline.archv2_destination_batching_not_literal`. Use a literal value.
+- **Changing a processor on a running pipeline** restarts the pipeline, because
+  arch-v2 cannot swap a processor in place.
+- **Record fan-out.** A processor that splits one record into several
+  (`ai.chunk`, `split`, `clone`) needs arch-v2. The classic engine stops with
+  `pipeline.fanout_requires_arch_v2`.
+
+`conduit pipelines validate`, `lint` and `dry-run` accept
+`--preview.pipeline-arch-v2` and report the batching settings arch-v2 refuses.
+`conduit doctor --preview.pipeline-arch-v2` adds the `pipeline.archv2_batching`
+check for the same settings. Neither reports the `workers`, processor-change or
+fan-out differences.
+
+If a difference listed here is fixed before v0.24, the v0.24 release notes say
+so. If a pipeline cannot move, say so on
+[#3499](https://github.com/ConduitIO/conduit/issues/3499) before v0.24: the
+classic fallback exists for v0.24 only.
+
+## arch-v2 behavior to know about
+
+arch-v2 is still a preview in v0.23. Two behaviors differ from the classic
+engine on purpose:
+
+- A destination that stops acknowledging records fails the pipeline after one
+  minute with no ack, with `pipeline.destination_withheld_acks`. A slow
+  destination is not failed: the clock restarts on every ack.
+- A stop that cannot drain inside the shutdown budget exits with status 1 and
+  `lifecycle_v2.shutdown_forced`. See [Shutdown](/docs/using/other-features/shutdown).
+
+arch-v2 also builds one dead-letter queue per pipeline, as the classic engine
+does, so the nack window and threshold count across all sources of the pipeline.
