@@ -1,9 +1,9 @@
 module github.com/conduitio/connectors-list
 
-go 1.26.9
+go 1.26.11
 
 require (
-	github.com/conduitio/conduit-connector-sdk v0.18.1
+	github.com/conduitio/conduit-connector-sdk v0.18.2
 	github.com/conduitio/yaml/v3 v3.3.0
 	github.com/gofri/go-github-ratelimit v1.1.1
 	github.com/google/go-github/v67 v67.0.0
@@ -18,8 +18,8 @@ require (
 	github.com/Masterminds/goutils v1.1.1 // indirect
 	github.com/Masterminds/semver/v3 v3.5.0 // indirect
 	github.com/Masterminds/sprig/v3 v3.3.0 // indirect
-	github.com/conduitio/conduit-commons v0.12.1 // indirect
-	github.com/goccy/go-json v0.11.2 // indirect
+	github.com/conduitio/conduit-commons v0.13.1 // indirect
+	github.com/goccy/go-json v0.12.0 // indirect
 	github.com/google/go-querystring v1.1.0 // indirect
 	github.com/google/uuid v1.6.0 // indirect
 	github.com/huandu/xstrings v1.5.0 // indirect
