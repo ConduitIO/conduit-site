@@ -45,4 +45,4 @@ loopback only. Replace `pipelines/quickstart.yaml` with your own pipeline to go 
 - **Do not expose the API directly.** The APIs listen on loopback by default, and Conduit refuses to start on any
   other address unless an API token is set (`api.token`, `api.token-file` or `CONDUIT_API_TOKEN`; error
   `api.token_required`). A token is the minimum for a network bind. Prefer to keep the API on loopback or behind an
-  authenticating proxy as well. See [API hardening](https://github.com/ConduitIO/conduit/blob/v0.22.2/docs/operations/api-hardening.md).
+  authenticating proxy as well. See [API hardening](https://github.com/ConduitIO/conduit/blob/v0.22.3/docs/operations/api-hardening.md).
