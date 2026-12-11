@@ -161,7 +161,7 @@ const config: Config = {
     },
     announcementBar: {
       id: 'announcement-bar-0-22-3', // increment on change
-      content: `Conduit v0.22.3 is out. <a class='cta' href='https://github.com/ConduitIO/conduit/releases/tag/v0.22.3' target='_blank' rel='noreferrer noopener'>Read the release post</a>.`,
+      content: `Conduit v0.22.3 is out. <a class='cta' href='/changelog/2026-12-07-conduit-0-22-3-release' target='_blank' rel='noreferrer noopener'>Read the release post</a>.`,
       isCloseable: true,
     },
     colorMode: {
