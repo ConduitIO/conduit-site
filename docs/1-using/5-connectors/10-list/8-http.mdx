@@ -1,0 +1,532 @@
+---
+IMPORTANT: This file was generated using src/connectorgen/main.go. DO NOT EDIT.
+
+title: "http"
+description: "HTTP source and destination connectors for Conduit."
+---
+
+import ReactDiffViewer from 'react-diff-viewer';
+import Chip from '@mui/material/Chip';
+import Box from "@mui/system/Box";
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import IconButton from '@mui/material/IconButton';
+import Stack from '@mui/material/Stack';
+import Link from '@mui/material/Link';
+import StarIcon from '@mui/icons-material/Star';
+import Tooltip from '@mui/material/Tooltip';
+
+# http
+
+<Box sx={{
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  marginBottom: 4,
+  borderRadius: 1,
+  padding: 2,
+  backgroundColor: 'rgba(0, 0, 0, 0.03)'
+}}>
+  {/* Author info */}
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <span>Author: Meroxa, Inc.</span>
+    <Tooltip title="Created by the Conduit team">
+      <img src='/img/conduit/conduit-ring.png' width='18' alt="Conduit team logo" />
+    </Tooltip>
+  </Box>
+
+  {/* Divider */}
+  <Box sx={{ borderLeft: '1px solid rgba(0, 0, 0, 0.12)', height: 24 }} />
+
+  {/* GitHub link */}
+  <Link
+    href="https://github.com/ConduitIO/conduit-connector-http"
+    target="_blank"
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 0.5,
+      color: 'inherit',
+      textDecoration: 'none',
+      '&:hover': {
+        textDecoration: 'underline'
+      }
+    }}
+  >
+    <GitHubIcon sx={{ fontSize: '1.5rem' }} />
+  </Link>
+
+  {/* Stars */}
+  <Chip
+    icon={<StarIcon sx={{ fontSize: '1rem' }} />}
+    label="1"
+    size="small"
+    sx={{ height: 24 }}
+  />
+</Box>
+
+## Latest release
+
+- [conduit-connector-http_0.7.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Darwin_arm64.tar.gz)
+- [conduit-connector-http_0.7.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-http_0.7.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Linux_arm64.tar.gz)
+- [conduit-connector-http_0.7.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Linux_i386.tar.gz)
+- [conduit-connector-http_0.7.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Linux_x86_64.tar.gz)
+- [conduit-connector-http_0.7.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Windows_arm64.tar.gz)
+- [conduit-connector-http_0.7.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Windows_i386.tar.gz)
+- [conduit-connector-http_0.7.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/conduit-connector-http_0.7.0_Windows_x86_64.tar.gz)
+- [http_v0.7.0_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_darwin_amd64.tar.gz)
+- [http_v0.7.0_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_darwin_amd64.tar.gz.sigstore.json)
+- [http_v0.7.0_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_darwin_arm64.tar.gz)
+- [http_v0.7.0_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_darwin_arm64.tar.gz.sigstore.json)
+- [http_v0.7.0_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_linux_amd64.tar.gz)
+- [http_v0.7.0_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_linux_amd64.tar.gz.sigstore.json)
+- [http_v0.7.0_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_linux_arm64.tar.gz)
+- [http_v0.7.0_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.0/http_v0.7.0_linux_arm64.tar.gz.sigstore.json)
+
+## Description
+
+Conduit HTTP source and destination connectors, they connect to an HTTP URL and send HTTP requests.
+
+## Source Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-source
+        type: source
+        plugin: "http"
+        name: example-source
+        settings:
+          # AckTimeout is how long a request waits for its record to be
+          # acknowledged before the source answers 503 (the record stays in
+          # flight and may still be acknowledged; the sender's retry is then a
+          # duplicate that the idempotency key can detect). Zero takes the
+          # sender profile's default. It must be below the sender's response
+          # deadline.
+          # Type: duration
+          ackTimeout: ""
+          # AllowUnauthenticated is the explicit opt-in for `auth.mode: none`.
+          # Type: bool
+          allowUnauthenticated: ""
+          # AuthBasicPassword is the accepted basic auth password.
+          # Type: string
+          auth.basic.password: ""
+          # AuthBasicUsername is the accepted basic auth username.
+          # Type: string
+          auth.basic.username: ""
+          # AuthBearerTokens are the accepted bearer tokens (several allow
+          # rotation; spaces around each are trimmed).
+          # Type: string
+          auth.bearer.tokens: ""
+          # AuthHMACEncoding is the `generic-sha256` signature encoding: `hex`
+          # or `base64`.
+          # Type: string
+          auth.hmac.encoding: "hex"
+          # AuthHMACHeader is the signature header of `generic-sha256`.
+          # Type: string
+          auth.hmac.header: ""
+          # AuthHMACPrefix is stripped from the `generic-sha256` header value.
+          # Type: string
+          auth.hmac.prefix: ""
+          # AuthHMACScheme is the signature scheme: `github`, `stripe`, `slack`,
+          # `standard` (Standard Webhooks) or `generic-sha256`.
+          # Type: string
+          auth.hmac.scheme: ""
+          # AuthHMACSecrets are the accepted signing secrets (several allow
+          # rotation; spaces around each are trimmed).
+          # Type: string
+          auth.hmac.secrets: ""
+          # AuthHMACTimestampHeader makes `generic-sha256` sign
+          # `<timestamp>.<body>` and enforce the tolerance.
+          # Type: string
+          auth.hmac.timestampHeader: ""
+          # AuthHMACTolerance is how far a signed timestamp may be from now, in
+          # either direction, for schemes that carry one. Zero or negative is
+          # refused.
+          # Type: duration
+          auth.hmac.tolerance: "5m"
+          # AuthMode authenticates every request: `bearer`, `basic`, `hmac` or
+          # `mtls`. A webhook source with no auth mode refuses to open. `none`
+          # is refused unless allowUnauthenticated is true and the listener is
+          # on loopback.
+          # Type: string
+          auth.mode: ""
+          # BatchMode lets one request carry many records: `ndjson` or
+          # `json-array`. The request is answered 2xx only when all of its
+          # records are acknowledged. `none` (default) makes the body one
+          # record.
+          # Type: string
+          batchMode: "none"
+          # DedupMaxKeys bounds that memory.
+          # Type: int
+          dedupMaxKeys: "100000"
+          # DedupWindow is how long the source remembers an acknowledged
+          # idempotency key (in memory only; lost on restart). Zero turns the
+          # replay cache off; in-flight coalescing and the 409 on a key reused
+          # with another body while the first request is in flight still apply.
+          # Type: duration
+          dedupWindow: "10m"
+          # Http headers to use in the request, comma separated list of :
+          # separated pairs
+          # Type: string
+          headers: ""
+          # IdempotencyHeader names the request header that carries the sender's
+          # idempotency key. The Standard Webhooks `webhook-id` header is also
+          # used when this one is absent.
+          # Type: string
+          idempotencyHeader: "Idempotency-Key"
+          # ListenAddr is the address the webhook listener binds to.
+          # Type: string
+          listen.addr: ":8080"
+          # ListenMethod is the request method accepted; any other method is
+          # 405.
+          # Type: string
+          listen.method: "POST"
+          # ListenPath is the one path the listener serves; any other path is
+          # 404.
+          # Type: string
+          listen.path: "/"
+          # MaxBodyBytes is the largest accepted request body.
+          # Type: int
+          maxBodyBytes: "1048576"
+          # MaxPending is the most records that may be in flight (received, not
+          # yet acknowledged). At the limit new requests get 429 with
+          # Retry-After.
+          # Type: int
+          maxPending: "1024"
+          # MaxPendingBytes is the most request body bytes that may be in
+          # flight.
+          # Type: int
+          maxPendingBytes: "67108864"
+          # MaxRequestsPerSecondPerIP limits each peer address; 0 disables it.
+          # Type: float
+          maxRequestsPerSecondPerIP: ""
+          # MetadataHeaders lists request headers copied into record metadata as
+          # `http.header.<lowercase name>` (for example an event type header).
+          # Type: string
+          metadataHeaders: ""
+          # HTTP method to use in the request
+          # Type: string
+          method: "GET"
+          # MinSenderRetryWindow is the shortest retry window the source accepts
+          # for a `custom` sender. It cannot be set below 15 minutes: below that
+          # a 503 during a routine restart loses events at the sender.
+          # Type: duration
+          minSenderRetryWindow: "1h"
+          # Mode selects what the source does. `poll` (default) is the original
+          # polling source, frozen: it takes the parameters url, method,
+          # pollingPeriod and the script.* parameters. `webhook` runs an HTTP
+          # listener and answers each request with a 2xx only after the record
+          # it carries has been durably handled downstream (acknowledged by the
+          # destination). In `webhook` mode the url, method, pollingPeriod and
+          # script.* parameters are not used.
+          # Type: string
+          mode: "poll"
+          # parameters to use in the request, use params.* as the config key and
+          # specify its value, ex: set "params.id" as "1".
+          # Type: string
+          params.*: ""
+          # how often the connector will get data from the url
+          # Type: duration
+          pollingPeriod: "5m"
+          # The path to a .js file containing the code to prepare the request
+          # data. The signature of the function needs to be: `function
+          # getRequestData(cfg, previousResponse, position)` where: * `cfg` (a
+          # map) is the connector configuration * `previousResponse` (a map)
+          # contains data from the previous response (if any), returned by
+          # `parseResponse` * `position` (a byte array) contains the starting
+          # position of the connector. The function needs to return a Request
+          # object.
+          # Type: string
+          script.getRequestData: ""
+          # The path to a .js file containing the code to parse the response.
+          # The signature of the function needs to be: `function
+          # parseResponse(bytes)` where `bytes` are the original response's raw
+          # bytes (i.e. unparsed). The response should be a Response object.
+          # Type: string
+          script.parseResponse: ""
+          # SenderDeadline is how long the `custom` sender waits for a response.
+          # Type: duration
+          sender.deadline: ""
+          # SenderProfile declares which kind of sender calls this endpoint. The
+          # response is the acknowledgement, so the sender must retry a request
+          # that got no 2xx. Profiles: `stripe`, `standard` (Standard Webhooks)
+          # and `custom` are admitted. `github` (never retries) and `slack`
+          # (retries for about 6 minutes) are refused when the source opens.
+          # Required.
+          # Type: string
+          sender.profile: ""
+          # SenderRetryWindow is how long the `custom` sender keeps retrying a
+          # request that got no 2xx. It must be positive and at least
+          # minSenderRetryWindow (which is at least 15 minutes).
+          # Type: duration
+          sender.retryWindow: ""
+          # ShutdownGrace is how long requests in flight may keep waiting for
+          # their acknowledgement after the pipeline is asked to stop.
+          # Type: duration
+          shutdownGrace: "10s"
+          # SuccessStatus is the 2xx status written after the acknowledgement.
+          # 202 is refused: the source never answers "accepted".
+          # Type: int
+          successStatus: "200"
+          # TLSCertFile and TLSKeyFile enable TLS on the listener.
+          # Type: string
+          tls.certFile: ""
+          # TLSClientCAFile is the CA that client certificates must chain to;
+          # needed for `auth.mode: mtls`.
+          # Type: string
+          tls.clientCAFile: ""
+          # TLSKeyFile is the private key for tls.certFile.
+          # Type: string
+          tls.keyFile: ""
+          # Http url to send requests to. Required in `mode: poll`.
+          # Type: string
+          url: ""
+          # ValidateConnection sends a HEAD request when opening the connector
+          # to check if the connection works.
+          # Type: bool
+          validateConnection: "true"
+          # Maximum delay before an incomplete batch is read from the source. 0
+          # returns what is already queued without waiting.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets read from the source.
+          # Type: int
+          sdk.batch.size: "100"
+          # Specifies whether to use a schema context name. If set to false, no
+          # schema context name will be used, and schemas will be saved with the
+          # subject name specified in the connector (not safe because of name
+          # conflicts).
+          # Type: bool
+          sdk.schema.context.enabled: "true"
+          # Schema context name to be used. Used as a prefix for all schema
+          # subject names. If empty, defaults to the connector ID.
+          # Type: string
+          sdk.schema.context.name: ""
+          # Whether to extract and encode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # The subject of the key schema. If the record metadata contains the
+          # field "opencdc.collection" it is prepended to the subject name and
+          # separated with a dot.
+          # Type: string
+          sdk.schema.extract.key.subject: "key"
+          # Whether to extract and encode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+          # The subject of the payload schema. If the record metadata contains
+          # the field "opencdc.collection" it is prepended to the subject name
+          # and separated with a dot.
+          # Type: string
+          sdk.schema.extract.payload.subject: "payload"
+          # The type of the payload schema.
+          # Type: string
+          sdk.schema.extract.type: "avro"
+```
+
+## Destination Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-destination
+        type: destination
+        plugin: "http"
+        name: example-destination
+        settings:
+          # URL is a Go template expression for the URL used in the HTTP
+          # request, using Go [templates](https://pkg.go.dev/text/template). The
+          # value provided to the template is
+          # [opencdc.Record](https://conduitdata.io/docs/using/opencdc-record),
+          # so the template has access to all its fields (e.g. .Position, .Key,
+          # .Metadata, and so on). We also inject all template functions
+          # provided by [sprig](https://masterminds.github.io/sprig/) to make it
+          # easier to write templates.
+          # Type: string
+          url: ""
+          # AcceptStatus lists extra 2xx statuses that count as delivered, for
+          # receivers that answer 202 after durably queueing. Only 200, 201 and
+          # 204 are delivered by default: any other 2xx fails with
+          # `http.destination.unexpected_2xx`, because "accepted" is not proof
+          # the receiver kept the record.
+          # Type: string
+          acceptStatus: ""
+          # AllowHosts narrows where the destination may connect: the url's host
+          # must be in this list. The url template may vary the path and query
+          # only, and the scheme, host and port after evaluation must equal the
+          # url's.
+          # Type: string
+          allowHosts: ""
+          # AuthToken is the receiver's token for a preset (for splunk-hec, the
+          # HEC token, sent as `Authorization: Splunk <token>`).
+          # Type: string
+          auth.token: ""
+          # BatchMode sends one request per Conduit batch instead of one per
+          # record: `ndjson` (one payload.after per line) or `json-array`. The
+          # receiver gives no per-record result, so a failed request fails the
+          # whole batch and the SDK retries or fails it as a unit. The url
+          # cannot be a template in this mode and records without payload.after
+          # (deletes) are refused.
+          # Type: string
+          batchMode: "none"
+          # FollowRedirects follows redirects (up to 10) that stay on the
+          # configured scheme, host and port. Off by default: a redirect to a
+          # POST is not proof the receiver kept the record, so a 3xx fails with
+          # `http.destination.redirect`.
+          # Type: bool
+          followRedirects: ""
+          # Http headers to use in the request, comma separated list of :
+          # separated pairs
+          # Type: string
+          headers: ""
+          # IdempotencyHeader names the header that carries the idempotency key
+          # on POST and PATCH requests. The key is the same on every retry of
+          # one delivery. It only helps if the receiver honors it: the
+          # destination never claims exactly-once. With idempotencyKeyEnabled
+          # off no key is sent, and a POST or PATCH that ends with an unknown
+          # outcome (the request was sent, no answer came) is not retried,
+          # because a retry could apply the record twice.
+          # Type: string
+          idempotencyHeader: "Idempotency-Key"
+          # IdempotencyKeyEnabled turns the idempotency key on (default). Turn
+          # it off for a receiver that rejects unknown headers; a POST or PATCH
+          # that ends with an unknown outcome is then not retried (see
+          # idempotencyHeader).
+          # Type: bool
+          idempotencyKeyEnabled: "true"
+          # LegacyStatusHandling restores the previous status handling for two
+          # minor releases: any status below 400 is success (including 202 and,
+          # with redirects followed within the configured host, 3xx), any 4xx or
+          # 5xx fails without retry. Timeouts, host pinning and the idempotency
+          # key stay on.
+          # Deprecated: it will be removed; set acceptStatus instead.
+          # Type: bool
+          legacyStatusHandling: ""
+          # MaxRetries is how many times a request is retried after a transient
+          # failure (408, 425, 429, 500, 502, 503, 504, or a transport error),
+          # with exponential backoff, honoring Retry-After. Zero disables
+          # retries.
+          # Type: int
+          maxRetries: "5"
+          # HTTP method to use in the request
+          # Type: string
+          method: "POST"
+          # parameters to use in the request, use params.* as the config key and
+          # specify its value, ex: set "params.id" as "1".
+          # Type: string
+          params.*: ""
+          # Preset names a receiver profile that fixes the request shape, batch
+          # limits, auth, response classification and what a success response
+          # means: `none` (plain HTTP, the default) or `splunk-hec` (Splunk HTTP
+          # Event Collector). With a preset, url is the receiver's base url
+          # (scheme, host, port and an optional path prefix), the preset sends
+          # one request per batch of up to 1000 records or 1 MiB, and method,
+          # batchMode, acceptStatus, followRedirects, legacyStatusHandling and
+          # params cannot be set.
+          # Type: string
+          preset: "none"
+          # RecordHeaders adds the record's identity to every request, so the
+          # receiver can tell which record a request is about and what happened
+          # to it: the header `X-Conduit-Operation` (create, update, delete or
+          # snapshot) and, when the record has a key, `X-Conduit-Key` (the key's
+          # bytes, base64 encoded; a structured key is its JSON encoding). The
+          # request body is not changed, so a delete arrives with an empty body
+          # and these headers. Keys appear in request headers, which proxies and
+          # servers may log, and a very large key can exceed a server's header
+          # size limit. If you turn this off, a record without a payload.after
+          # body (a delete) cannot be sent with POST, PUT or PATCH and the write
+          # fails instead, because the request would carry neither a body nor a
+          # key.
+          # Type: bool
+          recordHeaders: "true"
+          # RequestTimeout bounds one request end to end (connect, send,
+          # response headers and body). A receiver that accepts the connection
+          # and never answers fails the write after this long instead of
+          # stalling the pipeline.
+          # Type: duration
+          requestTimeout: "30s"
+          # RetryBudget bounds the whole delivery of one request, waits
+          # included. A Retry-After that does not fit in what is left ends the
+          # retries and fails the write, so the pipeline's error policy applies.
+          # Type: duration
+          retryBudget: "60s"
+          # SplunkAck is what counts as written for splunk-hec. `indexer`
+          # (default) waits for HEC indexer acknowledgment: a record is written
+          # when the ack id of its request reports true, which needs indexer
+          # acknowledgment (useACK) on the token and is available in Splunk
+          # Enterprise only. `accepted` counts HEC's 200, which means HEC queued
+          # the data, not that it was indexed: records can be lost if Splunk
+          # fails before indexing them. Name it only for a HEC without indexer
+          # acknowledgment (Splunk Cloud).
+          # Type: string
+          splunk.ack: "indexer"
+          # SplunkAckPollInterval is the longest wait between two acknowledgment
+          # polls. Polls start after 50 ms and back off to it.
+          # Type: duration
+          splunk.ack.pollInterval: "1s"
+          # SplunkAckTimeout is how long a request waits for its ack id to
+          # report true before it is sent again (at-least-once: the resend may
+          # duplicate events in Splunk). After maxRetries resends the write
+          # fails with `http.preset.ack_timeout`.
+          # Type: duration
+          splunk.ack.timeout: "2m"
+          # SplunkHost sets the host of every event.
+          # Type: string
+          splunk.host: ""
+          # SplunkIndex sets the index of every event (empty: the token's
+          # default).
+          # Type: string
+          splunk.index: ""
+          # SplunkSource sets the source of every event.
+          # Type: string
+          splunk.source: ""
+          # SplunkSourcetype sets the sourcetype of every event.
+          # Type: string
+          splunk.sourcetype: ""
+          # ValidateConnection sends a HEAD request when opening the connector
+          # to check if the connection works.
+          # Type: bool
+          validateConnection: "true"
+          # Maximum delay before an incomplete batch is written to the
+          # destination.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets written to the destination.
+          # Type: int
+          sdk.batch.size: "0"
+          # Allow bursts of at most X records (0 or less means that bursts are
+          # not limited). Only takes effect if a rate limit per second is set.
+          # Note that if `sdk.batch.size` is bigger than `sdk.rate.burst`, the
+          # effective batch size will be equal to `sdk.rate.burst`.
+          # Type: int
+          sdk.rate.burst: "0"
+          # Maximum number of records written per second (0 means no rate
+          # limit).
+          # Type: float
+          sdk.rate.perSecond: "0"
+          # The format of the output record. See the Conduit documentation for a
+          # full list of supported formats
+          # (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+          # Type: string
+          sdk.record.format: "opencdc/json"
+          # Options to configure the chosen output record format. Options are
+          # normally key=value pairs separated with comma (e.g.
+          # opt1=val2,opt2=val2), except for the `template` record format, where
+          # options are a Go template.
+          # Type: string
+          sdk.record.format.options: ""
+          # Whether to extract and decode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # Whether to extract and decode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+```
