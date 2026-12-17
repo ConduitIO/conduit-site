@@ -14,18 +14,9 @@ nothing was lost on the way. It is a walkthrough. The reference pages it leans o
 
 Every command below was run, in this order, against a real Kafka Connect worker. The output
 is what it printed. Long output is cut with "…" and nothing is added to it. The lab used
-Conduit built from `main` at commit `6ba6b87cc` (the v0.23 line: built-in Postgres connector
-v0.25.2, built-in Kafka connector v0.20.1), Debezium 2.7.4.Final on Kafka Connect, Postgres
-16 and Kafka 7.9.1.
-
-That build is 30 commits before the v0.23.0 release, which bundles Postgres connector
-v0.26.0 and Kafka connector v0.21.0. The walkthrough has not been re-run on v0.23.0, so
-version strings in the output differ from what you will see. Of the changes in between, the
-ones that touch this lab are listed in the
-[v0.23.0 release notes](https://github.com/ConduitIO/conduit/blob/v0.23.0/docs/releases/v0.23.0.md):
-the Postgres source refuses a session whose `extra_float_digits` it cannot pin to 3
-(`postgres.source.float_digits_unpinned`), and a source halted with
-`postgres.schema_drift.halt` now leaves the pipeline `degraded` instead of recovering.
+the Conduit v0.23.0 release binary (built-in Postgres connector v0.26.0, built-in Kafka
+connector v0.21.0), Debezium 2.7.4.Final on Kafka Connect, Postgres 16 and Kafka 7.9.1.
+LSNs, transaction ids, timestamps and the duplicate counts in Part 8 differ from run to run.
 
 Time: about an hour, most of it reading.
 
@@ -205,7 +196,7 @@ curl -s localhost:56303/connectors/shop-cdc/status
 ```
 
 ```text
-{"name":"shop-cdc","connector":{"state":"RUNNING","worker_id":"172.18.0.4:8083"},"tasks":[{"id":0,"state":"RUNNING","worker_id":"172.18.0.4:8083"}],"type":"source"}
+{"name":"shop-cdc","connector":{"state":"RUNNING","worker_id":"172.27.0.4:8083"},"tasks":[{"id":0,"state":"RUNNING","worker_id":"172.27.0.4:8083"}],"type":"source"}
 ```
 
 ```shell
@@ -233,7 +224,7 @@ kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic shop.public.
 ```
 
 ```text
-{"op":"r","before":null,"after":{"id":100,"customer_id":1,"total":"B88=","status":"new","created_at":"2026-12-08T07:20:59.193917Z"},"source":{"version":"2.7.4.Final","name":"shop","table":"orders","snapshot":"first_in_data_collection","lsn":26712952}}
+{"op":"r","before":null,"after":{"id":100,"customer_id":1,"total":"B88=","status":"new","created_at":"2026-12-17T08:58:59.973306Z"},"source":{"version":"2.7.4.Final","name":"shop","table":"orders","snapshot":"first_in_data_collection","lsn":26713112}}
 ```
 
 `total` is Kafka Connect's decimal, base64 of the unscaled value (`B88=` is 19.99 at scale 2).
@@ -432,7 +423,7 @@ version: "2.2"
 pipelines:
   - id: shop-cdc
     status: stopped
-    description: Migrated from Kafka Connect connector "shop-cdc" (io.debezium.connector.postgresql.PostgresConnector) by conduit v0.0.0-20261208065616-6ba6b87cc563; report sha256:6bc92b446f3968fe69da961d6b9d548c11eee805b3fef7e6d1b79867bd590001
+    description: Migrated from Kafka Connect connector "shop-cdc" (io.debezium.connector.postgresql.PostgresConnector) by conduit v0.23.0; report sha256:de0b8e20547845b09e6bd183198d9ed5ce59f6476f498abe0206987bd358bddb
     connectors:
       - id: source
         type: source
@@ -500,10 +491,10 @@ committed:
 
 ```text
   resume: snapshot skipped, preflights pending, offset from rest
-    - resume point: skip every transaction committing below 0/1979D70 (Debezium's lsn_commit)
-    - offset: lsn 0/1979D70, messageType "INSERT", case dml
-    - possible duplicates: xid 740, changes at LSN 0/1979D70
-    - partial rule: in transaction 740, skip changes below LSN 0/1979D70
+    - resume point: skip every transaction committing below 0/19BB800 (Debezium's lsn_commit)
+    - offset: lsn 0/19BB800, messageType "INSERT", case dml
+    - possible duplicates: xid 751, changes at LSN 0/19BB800
+    - partial rule: in transaction 751, skip changes below LSN 0/19BB800
     - migrate.kafka_connect.connector_running: the connector is RUNNING, so this offset can still move; the cutover requires it stopped
     - the checks that need Postgres (slot, publication, identity, server version) have not run; they run at the cutover and at the connector's Open
 
@@ -550,10 +541,10 @@ that happened:
 postgres.import.delivery_unconfirmed: logrepl.import.debeziumOffset is set without logrepl.import.debeziumOffset.confirmNoSkippedRecords; the connector cannot tell whether Debezium skipped records before the offset it committed (logrepl.import.debeziumOffset.confirmNoSkippedRecords). Fix: Check the Debezium connector's Kafka Connect config for the whole time it ran up to the exported offset: `errors.tolerance` must be `none`, `event.processing.failure.handling.mode` must be `fail`, and the producer acks must be `all` (or `-1`, the same setting) in the connector's `producer.override.acks`, or the worker's `producer.acks` when the connector does not override it, with the topics' `min.insync.replicas` above 1 and unclean leader election off. If all of that held, set `logrepl.import.debeziumOffset.confirmNoSkippedRecords: true`. If any of it did not, Debezium's offset can be past records that never reached Kafka: do not import it, re-snapshot (`snapshotMode: initial`) instead. A false confirmation loses records. …
 ```
 
-This was captured on an earlier build of this lab, by giving a pipeline a
+This was captured on v0.23.0 by giving a copy of the pipeline, with its own slot name, a
 `logrepl.import.debeziumOffset` with the real offset from above and placeholder identity
-values: the check runs once the setting parses, before any connection. The bundled Postgres
-connector, v0.26.0, builds the same message (it is unchanged since v0.25.2). It applies to every start,
+values. The check runs once the setting parses, before any connection: no slot was created,
+and the pipeline went `STATUS_RECOVERING` with this message in its status error. It applies to every start,
 including a pipeline that imported an offset with an older release and still carries the
 setting. Setting `confirmNoSkippedRecords: true` without having verified every condition, the
 broker side included, can lose records silently. Nothing in Conduit can check them.
@@ -594,10 +585,12 @@ after it has passed the new slot's start (Part 7), so `kc.resume_unavailable` ca
 connection string go in through the variables; plain `--accept-gaps` accepts the
 `kc.setting_required` entries that name them.
 
-`--accept-gaps` alone does not accept the first three: each needs its code.
+`--accept-gaps` alone does not accept the first three: each needs its code. Part 4 already
+wrote into `conduit-migration`, and `migrate` refuses a directory that is not empty
+(`migrate.output_exists`), so pass `--force` to replace those files:
 
 ```shell
-conduit migrate kafka-connect export/connectors.json --out conduit-migration \
+conduit migrate kafka-connect export/connectors.json --out conduit-migration --force \
   --accept-gaps \
   --accept-gap-code kc.debezium_mode_refused \
   --accept-gap-code kc.publication_unverified \
@@ -609,6 +602,7 @@ It prints the same entries as Part 4, and now ends with:
 ```text
 Summary: 20 keys · 17 translated · 2 approximated · 1 unsupported · 6 blocking
 Wrote 4 files to conduit-migration: report.json, REPORT.md, pipelines/shop-cdc.yaml, secrets.env.template.
+[exit 0]
 ```
 
 The first line of the output now ends in `(running)`, and `acceptedGaps` in
@@ -671,7 +665,7 @@ starts, before any connector opens. I removed the `processors` block from a copy
 to see one, and started Conduit on that copy:
 
 ```text
-provisioning failed error="pipeline \"shop-cdc\", error while provisioning: could not start the pipeline \"shop-cdc\": pipeline shop-cdc: source connector \"shop-cdc:source\" runs in Debezium mode but the pipeline has no debezium.encode processor, so typed records would reach the destination unencoded"
+provisioning failed error="pipeline \"shop-cdc\", error while provisioning: could not start the pipeline \"shop-cdc\": pipeline shop-cdc: source connector \"shop-cdc:source\" runs in Debezium mode but the pipeline has no debezium.encode processor, so typed records would reach the destination unencoded" code=debezium.encode_missing
 ```
 
 No replication slot was created: the refusal reads nothing from Postgres. The other start
@@ -780,15 +774,15 @@ inside the string, as `secrets.env.template` says.
 Conduit's log, from the lines that matter (colors and stack traces removed, long lines cut):
 
 ```text
-2026-12-07T23:22:43+00:00 INF kafka connect REST API started address=127.0.0.1:56304
-2026-12-07T23:22:43+00:00 INF destination connector plugin successfully started connector_id=shop-cdc:destination
-2026-12-07T23:22:43+00:00 WRN every role that can connect may call pg_logical_emit_message(boolean, text, text) and write logical decoding messages into the WAL. The connector's slot identity beacons are authenticated … code=postgres.source.slot_beacon_public
-2026-12-07T23:22:43+00:00 INF Starting logical replication at 0/19CA3F0 … slot=conduit_shop_cdc_2ec34334
-2026-12-07T23:22:43+00:00 INF Logical replication started … slot=conduit_shop_cdc_2ec34334
-2026-12-07T23:22:43+00:00 INF source connector plugin successfully started connector_id=shop-cdc:source
+2026-12-17T09:02:49+00:00 INF kafka connect REST API started address=127.0.0.1:56304
+2026-12-17T09:02:49+00:00 INF destination connector plugin successfully started connector_id=shop-cdc:destination
+2026-12-17T09:02:49+00:00 WRN every role that can connect may call pg_logical_emit_message(boolean, text, text) and write logical decoding messages into the WAL. The connector's slot identity beacons are authenticated … code=postgres.source.slot_beacon_public
+2026-12-17T09:02:49+00:00 INF Starting logical replication at 0/19C1E78 … slot=conduit_shop_cdc_2ec34334
+2026-12-17T09:02:49+00:00 INF Logical replication started … slot=conduit_shop_cdc_2ec34334
+2026-12-17T09:02:49+00:00 INF source connector plugin successfully started connector_id=shop-cdc:source
 ```
 
-`Starting logical replication at 0/19CA3F0` is `C`. The warning is a hardening note about
+`Starting logical replication at 0/19C1E78` is `C`. The warning is a hardening note about
 `pg_logical_emit_message`; the connector's own beacons are authenticated. The log also has a
 deprecation warning for the classic engine, and two warnings from the destination that
 records carry no schema, which is expected here: the encoder has already turned each record
@@ -803,8 +797,8 @@ psql "$PG" -c "select slot_name, active, confirmed_flush_lsn from pg_replication
 {"status":"STATUS_RUNNING","error":"","stoppedReason":"STOPPED_REASON_UNSPECIFIED"}
          slot_name         | active | confirmed_flush_lsn 
 ---------------------------+--------+---------------------
- shop_cdc                  | t      | 0/19CD338
- conduit_shop_cdc_2ec34334 | t      | 0/19CA428
+ shop_cdc                  | t      | 0/19C5220
+ conduit_shop_cdc_2ec34334 | t      | 0/19C5220
 (2 rows)
 ```
 
@@ -831,24 +825,23 @@ done
 ```
 
 ```text
-0/19D14D8
-M=0/19D14D8 (27071704)
-lsn_commit=27067408
-lsn_commit=27069352
-lsn_commit=27071704
+0/19C7C40
+M=0/19C7C40 (27032640)
+lsn_commit=27031096
+lsn_commit=27032792
 ```
 
-Then check that both slots are at or past `C` (`0/19CA3F0` from the log):
+Then check that both slots are at or past `C` (`0/19C1E78` from the log):
 
 ```shell
-psql "$PG" -c "select slot_name, active, confirmed_flush_lsn, confirmed_flush_lsn >= '0/19CA3F0' as at_or_past_c from pg_replication_slots"
+psql "$PG" -c "select slot_name, active, confirmed_flush_lsn, confirmed_flush_lsn >= '0/19C1E78' as at_or_past_c from pg_replication_slots"
 ```
 
 ```text
          slot_name         | active | confirmed_flush_lsn | at_or_past_c 
 ---------------------------+--------+---------------------+--------------
- shop_cdc                  | t      | 0/19D14D8           | t
- conduit_shop_cdc_2ec34334 | t      | 0/19CDFD8           | t
+ shop_cdc                  | t      | 0/19C7CD8           | t
+ conduit_shop_cdc_2ec34334 | t      | 0/19C7538           | t
 (2 rows)
 ```
 
@@ -865,9 +858,9 @@ psql "$PG" -c "select slot_name, active from pg_replication_slots"
 
 ```text
 HTTP/1.1 204 No Content
-Date: Tue, 08 Dec 2026 07:23:05 GMT
+Date: Thu, 17 Dec 2026 09:03:11 GMT
 Server: Jetty(9.4.53.v20231009)
-{"name":"shop-cdc","connector":{"state":"STOPPED","worker_id":"172.18.0.4:8083"},"tasks":[],"type":"source"}
+{"name":"shop-cdc","connector":{"state":"STOPPED","worker_id":"172.27.0.4:8083"},"tasks":[],"type":"source"}
          slot_name         | active 
 ---------------------------+--------
  shop_cdc                  | f
@@ -891,14 +884,14 @@ psql "$PG" -c "select count(*) as orders, max(id) from orders" \
 
          slot_name         | active | retained_wal 
 ---------------------------+--------+--------------
- shop_cdc                  | f      | 26 kB
- conduit_shop_cdc_2ec34334 | t      | 26 kB
+ shop_cdc                  | f      | 94 kB
+ conduit_shop_cdc_2ec34334 | t      | 41 kB
 (2 rows)
 ```
 
 Alert on `retained_wal` and on free disk where `pg_wal` lives until you drop Debezium's slot
-(Part 10). The lab database is idle, so 26 kB is all it holds; a busy one holds what it
-wrote since the stop.
+(Part 10). The lab database is small and now idle, so 94 kB is all Debezium's slot holds; a
+busy one holds what it wrote since the stop.
 
 ## 8. Verify
 
@@ -974,19 +967,19 @@ python3 verify.py orders.txt db-orders.txt 2001 2300
 ```
 
 ```text
-messages in topic:           575
+messages in topic:           505
 ids 2001..2300 with no create:  0
-ids 2001..2300 created twice:   139
+ids 2001..2300 created twice:   86
 rows in table / replay:      288 / 288
 rows only in table:          0
 rows only in replay:         0
 rows with a different status: 0
 ```
 
-None of the 300 orders is missing. 139 were created twice: those are the changes Conduit
+None of the 300 orders is missing. 86 were created twice: those are the changes Conduit
 and Debezium both wrote between `C` and the stop. The replay of the topic equals the table
 row for row. I also checked every insert, update, delete and tombstone the writer made, 390
-events in all: none missing, 181 delivered more than once. The replay
+events in all: none missing, 111 delivered more than once. The replay
 matching here does not prove it always will: in the overlap window, two producers can put an
 older change after a newer one, and this run did not.
 
@@ -1001,7 +994,7 @@ kafka kafka-console-consumer --bootstrap-server kafka:29092 --topic shop.public.
 ```
 
 ```text
-{"op":"c","after":{"id":9001,"customer_id":3,"total":"BLA=","status":"new","created_at":"2026-12-08T07:23:47.323738Z"},"source":{"name":"shop","table":"orders","lsn":27117288}}
+{"op":"c","after":{"id":9001,"customer_id":3,"total":"BLA=","status":"new","created_at":"2026-12-17T09:05:03.820531Z"},"source":{"name":"shop","table":"orders","lsn":27129512}}
 ```
 
 ### 8.2 The bytes equal Debezium's
@@ -1028,9 +1021,9 @@ python3 compare.py before-resume-orders.txt after-resume-orders.txt
 
 ```text
 HTTP/1.1 202 Accepted
-written by Conduit alone:           576
-added by Debezium after the resume: 58
-  same bytes after masking ts_*:    58
+written by Conduit alone:           506
+added by Debezium after the resume: 278
+  same bytes after masking ts_*:    278
   different:                        0
   no Conduit counterpart:           0
 ```
@@ -1122,7 +1115,7 @@ curl -s $K/connector-plugins | jq -c '.[]|{class,type}'
 ```
 
 ```text
-{"version":"v0.0.0-20261208065616-6ba6b87cc563","commit":"6ba6b87cc5632ffc8b7db7488c787b446bf2d62a","kafka_cluster_id":"conduit"}
+{"version":"v0.23.0","commit":"unknown","kafka_cluster_id":"conduit"}
 
 []
 
@@ -1266,7 +1259,7 @@ Tear the lab down with
 
 | You see | Cause and fix |
 | --- | --- |
-| `failed to resolve setting "url": environment variable KC_SHOP_CDC_SOURCE_URL is not in the operator allowlist (env.allow)`, pipeline `STATUS_RECOVERING` | A `${VAR}` expands only for names in `--env.allow`. Add every name `secrets.env.template` lists and restart. See [Configuration](/docs/configuration). |
+| `failed to resolve setting "debezium.compat": environment variable KC_SHOP_CDC_DEBEZIUM_COMPAT is not in the operator allowlist (env.allow)` in the status error of a `STATUS_RECOVERING` pipeline (the first setting whose variable is not listed) | A `${VAR}` expands only for names in `--env.allow`. Add every name `secrets.env.template` lists and restart. See [Configuration](/docs/configuration). |
 | `could not load standalone connector plugin … fork/exec …/connectors/shop-cdc.json: permission denied` | Conduit read your `./connectors` directory as plugins. Move the Kafka Connect JSON elsewhere. |
 | `kc.offsets_not_migrated` with `postgres.import.snapshot_in_progress` | Debezium's committed offset is from its snapshot. Let it commit a streaming offset (one change), then read again. |
 | `postgres.import.delivery_unconfirmed` | The pipeline sets `logrepl.import.debeziumOffset` without `confirmNoSkippedRecords`. Part 5 says what the confirmation means. Do not set it to make the error go away. |
