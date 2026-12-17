@@ -1,0 +1,263 @@
+version: "1.0"
+specification:
+  name: syslog
+  summary: Syslog source over RELP, TCP, TLS and UDP; parses RFC 5424, RFC 3164 or raw.
+  description: |-
+    A syslog source. RELP answers each message only after the pipeline acked
+    its record; TCP, TLS and UDP have no acknowledgment. Every transport opens
+    only with the setting that names what it can lose: RELP with
+    transport.allowSenderWindowLoss (a sender restart loses its unacknowledged
+    window), TCP, TLS and UDP with transport.allowUnacknowledged (a Conduit
+    crash loses what was read and not yet acked). See the README.
+  version: v0.1.0
+  author: Meroxa, Inc.
+  source:
+    parameters:
+      - name: listen.addr
+        description: ListenAddr is the host:port the listener binds to.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: transport
+        description: |-
+          Transport is the listener: `tcp` (RFC 6587), `tls` (RFC 5425), `udp`
+          (RFC 5426) or `relp`. TCP, TLS and UDP have no acknowledgment to the
+          sender, so a Conduit crash loses what was read and not yet acked: they
+          open only with transport.allowUnacknowledged. RELP answers each message
+          only after its record is acked, but a RELP sender loses its
+          unacknowledged window when it restarts: it opens only with
+          transport.allowSenderWindowLoss.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+          - type: inclusion
+            value: tcp,tls,udp,relp
+      - name: format
+        description: |-
+          Format is the message format: `rfc5424`, `rfc3164` or `raw` (the
+          message bytes as they arrived, unparsed).
+        type: string
+        default: rfc5424
+        validations:
+          - type: inclusion
+            value: rfc5424,rfc3164,raw
+      - name: framing
+        description: |-
+          Framing splits a TCP or TLS stream into messages: `octet-counting`
+          (each message is prefixed with its length) or `non-transparent` (a LF
+          ends a message). Ignored for UDP, where a datagram is one message.
+        type: string
+        default: octet-counting
+        validations:
+          - type: inclusion
+            value: octet-counting,non-transparent
+      - name: framing.allowNonTransparent
+        description: |-
+          AllowNonTransparent admits non-transparent framing. A message that
+          contains a LF is split: the continuation fragment has no <PRI> header and
+          fails with syslog.frame_invalid (see parse), but the head fragment cannot
+          be told apart from a whole message and goes downstream truncated.
+        type: bool
+        default: "false"
+        validations: []
+      - name: maxInFlight
+        description: |-
+          MaxInFlight is how many records may wait to be read by the pipeline.
+          When it is reached a TCP or TLS listener stops reading (back pressure);
+          a UDP socket buffer fills and the kernel drops, which is counted.
+        type: int
+        default: "10000"
+        validations: []
+      - name: maxMessageBytes
+        description: |-
+          MaxMessageBytes is the largest message accepted. A longer frame or
+          datagram fails with syslog.frame_invalid.
+        type: int
+        default: "65536"
+        validations: []
+      - name: metrics.addr
+        description: |-
+          MetricsAddr, when set, serves the source's counters in Prometheus text
+          format on http://<addr>/metrics, among them
+          conduit_syslog_udp_socket_overflow_total. A standalone connector has no
+          other way to export a metric.
+        type: string
+        default: ""
+        validations: []
+      - name: minSenderRetryWindow
+        description: |-
+          MinSenderRetryWindow is the shortest retry window accepted; it cannot be
+          set below 15m.
+        type: duration
+        default: 1h
+        validations: []
+      - name: parse
+        description: |-
+          Parse is what happens to a message that fails framing or parsing.
+          `strict` stops the pipeline with syslog.parse_failed or
+          syslog.frame_invalid: a source cannot send a record to the DLQ, and
+          stopping is the only way to never pass a bad message on as if it were
+          good. `raw-on-failure` passes the raw bytes on with the metadata key
+          syslog.parse.error, which an `error` processor with a condition can send
+          to the DLQ. Nothing is dropped in either mode.
+        type: string
+        default: strict
+        validations:
+          - type: inclusion
+            value: strict,raw-on-failure
+      - name: rfc3164.timezone
+        description: RFC3164Timezone is the IANA time zone of RFC 3164 timestamps.
+        type: string
+        default: UTC
+        validations: []
+      - name: rfc3164.year
+        description: |-
+          RFC3164Year is the year of RFC 3164 timestamps, which have none. 0 uses
+          the year at receipt, corrected across a new year.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sender.profile
+        description: |-
+          SenderProfile declares the RELP sender: `rsyslog-disk-queue` (a pure
+          disk queue, queue.type="Disk") or `custom`. Required for RELP.
+          `rsyslog-disk-assisted-queue` and `rsyslog-memory-queue` are refused with
+          syslog.sender_cannot_replay: both lose queued messages when rsyslog is
+          killed.
+        type: string
+        default: ""
+        validations: []
+      - name: sender.queue
+        description: |-
+          SenderQueue is the `custom` sender's queue: `disk` (every queued message
+          on disk), `disk-assisted` or `memory`. Only `disk` is admitted.
+        type: string
+        default: ""
+        validations: []
+      - name: sender.retryUnbounded
+        description: |-
+          SenderRetryUnbounded declares that the `custom` sender retries without
+          limit.
+        type: bool
+        default: "false"
+        validations: []
+      - name: sender.retryWindow
+        description: SenderRetryWindow is how long the `custom` sender keeps retrying.
+        type: duration
+        default: 0s
+        validations: []
+      - name: tls.certFile
+        description: 'TLSCertFile is the server certificate for `transport: tls`.'
+        type: string
+        default: ""
+        validations: []
+      - name: tls.clientCAFile
+        description: TLSClientCAFile, when set, requires client certificates that chain to it.
+        type: string
+        default: ""
+        validations: []
+      - name: tls.keyFile
+        description: TLSKeyFile is the private key for tls.certFile.
+        type: string
+        default: ""
+        validations: []
+      - name: transport.allowSenderWindowLoss
+        description: |-
+          AllowSenderWindowLoss admits RELP. The source sends the RELP response
+          for a message only after the pipeline acked its record, so a Conduit
+          crash or a network break loses nothing: the sender resends every
+          unanswered message once it next has a message to send. A restart of the
+          sender itself does lose data: every message in its RELP send window, up
+          to the sender's windowSize messages per restart, whatever its queue type
+          (verified against rsyslog 8.2610.0, see docs/premises.md). While the
+          pipeline is behind, that window is full. Without this setting RELP is
+          refused with syslog.relp_window_unprotected.
+        type: bool
+        default: "false"
+        validations: []
+      - name: transport.allowUnacknowledged
+        description: |-
+          AllowUnacknowledged admits TCP, TLS and UDP. With it, records that were
+          read but not yet acked are lost when Conduit crashes, and with UDP,
+          datagrams dropped in the network are lost without a trace; only drops in
+          the socket buffer are counted (conduit_syslog_udp_socket_overflow_total).
+        type: bool
+        default: "false"
+        validations: []
+      - name: udp.readBufferBytes
+        description: |-
+          UDPReadBufferBytes sets SO_RCVBUF on the UDP socket; 0 keeps the system
+          default.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.batch.delay
+        description: |-
+          Maximum delay before an incomplete batch is read from the source. 0
+          returns what is already queued without waiting.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets read from the source.
+        type: int
+        default: "100"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.schema.context.enabled
+        description: |-
+          Specifies whether to use a schema context name. If set to false, no schema context name will
+          be used, and schemas will be saved with the subject name specified in the connector
+          (not safe because of name conflicts).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.context.name
+        description: |-
+          Schema context name to be used. Used as a prefix for all schema subject names.
+          If empty, defaults to the connector ID.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and encode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.key.subject
+        description: |-
+          The subject of the key schema. If the record metadata contains the field
+          "opencdc.collection" it is prepended to the subject name and separated
+          with a dot.
+        type: string
+        default: key
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and encode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.subject
+        description: |-
+          The subject of the payload schema. If the record metadata contains the
+          field "opencdc.collection" it is prepended to the subject name and
+          separated with a dot.
+        type: string
+        default: payload
+        validations: []
+      - name: sdk.schema.extract.type
+        description: The type of the payload schema.
+        type: string
+        default: avro
+        validations:
+          - type: inclusion
+            value: avro
