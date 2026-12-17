@@ -48,7 +48,7 @@ This release is breaking. It is tagged from `ConduitIO/conduit-connector-mongo`,
 - Destination: set `updateMode`. There is no default, and the destination refuses to open with `mongo.destination.update_mode_required` until it is set. `replace` writes the record's document over the stored one (use it for whole documents, as the MongoDB source sends); `merge` sets only the fields the record carries, closest to v0.3.1.
 - Destination: set `objectIdCoercion`. There is no default (`mongo.destination.object_id_coercion_required`). `hexStrings` converts every 24-character hex string in a record without `mongo.objectIdFields` to an ObjectID, as v0.3.1 did; `none` keeps them strings. Use `hexStrings` for records from a v0.3.1 source.
 - Source: a position written by v0.3.1 is upgraded on resume. If the source cannot tell the cursor's type it stops with `mongo.position.ambiguous`, and you start the source with no position, which takes a new snapshot. The release notes give the procedure.
-- Azure CosmosDB for MongoDB: the source used to fall back to polling for inserts without saying so. It now stops with `mongo.cdc.unsupported`. To keep the fallback, set `polling.acceptMissedUpdatesDeletesAndLateInserts: true`; it never sees an update or a delete.
+- Azure CosmosDB for MongoDB: the source used to fall back to polling for inserts without saying so. It now stops with `mongo.cdc.unsupported`. To keep the fallback, set `polling.acceptMissedUpdatesDeletesAndLateInserts: true`; it never sees an update or a delete, and misses an insert that is not above the last one it read.
 
 **Breaking or behaviour changes**
 - Do not roll back to v0.3.1. It is not safe on v0.4.0's positions, records or configuration, and several of its failures are silent. If something is wrong with v0.4.0, stop the pipeline and fix forward.
@@ -58,7 +58,7 @@ This release is breaking. It is tagged from `ConduitIO/conduit-connector-mongo`,
 [v0.4.0](https://github.com/ConduitIO/conduit-connector-redis/releases/tag/v0.4.0) ·
 [Connector page](/docs/using/connectors/list/redis)
 
-Every breaking change in this release is fail-closed: a configuration or condition that used to lose or rewrite data now stops with a coded error.
+Every breaking change in this release is fail-closed: a configuration or condition that used to lose or rewrite data now stops with a coded error. v0.3.1 was yanked from the connector registry on December 9, 2026; upgrade to v0.4.0.
 
 **What changed**
 - Fixed: in v0.3.0 and v0.3.1, when the source's connection dropped, it returned an empty record that became the stored position, and the next start replayed the stream from `0-0` (duplicates at the destination). It now stops with an error and resumes from the last acknowledged position. A stored position that is empty or `0-0`, or a destination holding duplicates from the start of the stream, means it happened. Upgrading does not repair duplicates already written. (#201)

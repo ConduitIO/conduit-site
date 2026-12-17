@@ -46,17 +46,18 @@ Postgres v0.21.0 and v0.21.1, File v0.13.0 and HTTP v0.5.0 were released. Postgr
 [Connector page](/docs/using/connectors/list/file)
 
 **What changed**
-- Fixed: a destination killed while writing (SIGKILL, the OOM killer) could leave the output ending in part of a record, and the next record was glued to that fragment, corrupting both. The destination now records the committed length in `<path>.committed`, next to the output, and on `Open` cuts the output back to that length with a warning. The bytes removed always belong to a batch that was never acknowledged and is delivered again. (#133, #134)
+- Fixed: a destination killed while writing (SIGKILL, the OOM killer) could leave the output ending in part of a record, and the next record was glued to that fragment, corrupting both. The destination now records the committed length in `<path>.committed`, next to the output, and on `Open` cuts the output back to that length with a warning. The bytes removed were meant to be only an unacknowledged batch. v0.13.0 could also cut data it did not write (see below); v0.14.0 fixes that. (#133, #134)
 - Fixed: acknowledged records now survive an operating-system crash or power loss on storage that honors fsync. Each Write fsyncs the output, records the new length and fsyncs `<path>.committed` before returning. (#134)
 - Fixed: after an I/O error, a full disk or a failed fsync, the destination refuses further writes until it is opened again. (#134)
 - The destination batches by default: `sdk.batch.size` defaults to `1000` and `sdk.batch.delay` to `100ms`. To write each batch as it arrives, as before, set both to `0`. (#134)
 - New option `dirSync.acceptUnsupported` (default `false`) and new error codes `FILE_COMMITTED_LENGTH_MISMATCH`, `FILE_COMMITTED_LENGTH_INVALID`, `FILE_OUTPUT_TAIL_UNTERMINATED`, `FILE_DIR_SYNC_UNSUPPORTED`.
+- **Data-loss bug in this release, fixed in v0.14.0:** if `<path>.committed` was missing, `Open` cut any existing output back to its last newline, so a binary file or one without a trailing newline was shortened, possibly to 0 bytes. A marker also cut a file that had replaced the output. Upgrade straight to v0.14.0. Bytes already cut cannot be recovered except from a backup.
 
 **Upgrade steps**
 - No configuration change is needed for outputs from v0.12.0 and earlier. With a `*/json` record format, `Open` cuts a partial last line once, with a warning. With any other format, such as `template`, an output that does not end with a newline fails `Open` with `FILE_OUTPUT_TAIL_UNTERMINATED`: inspect the end of the file, remove the partial record, then restart.
 - `<path>.committed` is part of the output. Keep it next to the file, back it up and restore it with the file, do not edit it, and do not let a source's `rotatedPattern` match it.
 - If you set `sdk.batch.size` or `sdk.batch.delay` on the destination yourself, check them: writes are now synced, so writing one record at a time is bound by the device's sync latency.
-- If you downgrade to v0.12.0 or earlier after a crash, delete `<path>.committed` before starting this version again.
+- Do not delete `<path>.committed` to downgrade. See the File v0.14.0 notes (December 7) for the safe way back.
 
 **Breaking or behaviour changes**
 - On network and FUSE filesystems that reject fsync on a directory, `Open` now fails with `FILE_DIR_SYNC_UNSUPPORTED`. Such a pipeline could lose acknowledged records before this release. It keeps running only after you set `dirSync.acceptUnsupported`; the README explains what can still be lost with it set.
@@ -74,5 +75,16 @@ Postgres v0.21.0 and v0.21.1, File v0.13.0 and HTTP v0.5.0 were released. Postgr
 - Headers are sent on every request by default. A static `X-Conduit-Operation` or `X-Conduit-Key` header you configured is overwritten.
 - Keys now appear in request headers, which proxies and servers may log. A very large key can exceed a server's header size limit and the request will be rejected.
 - With `recordHeaders: false`, POST/PUT/PATCH records with no body (deletes, or an empty `payload.after`) now fail with an error instead of being sent without identity. Set `recordHeaders` to `true`, or route failures to a DLQ. `DELETE`-method destinations are not affected.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version this release is built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- HTTP v0.5.0 (`conduit-commons` v0.6.0, all four): HTTP v0.6.0.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

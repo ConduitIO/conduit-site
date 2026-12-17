@@ -21,7 +21,7 @@ Kafka v0.18.1, MySQL v0.7.0 and NATS JetStream v0.4.0 were released. Kafka v0.18
 
 **Who is affected**
 - Destinations with `mirror=true`, connector v0.14.0 through v0.18.0, writing batches of more than one record.
-- Conduit releases that bundle an affected version: v0.21.0, v0.21.1, v0.21.2 and v0.22.0.
+- Conduit releases that bundle an affected version: v0.21.0 to v0.21.2 (connector v0.16.0) and v0.22.0 to v0.22.4 (connector v0.17.0). Conduit v0.23.0 is the first release that bundles a fixed connector.
 
 **Upgrade steps**
 - Upgrade to v0.18.1. If you cannot upgrade yet, issue #357 in the connector repository has the workaround. Read it all the way through: the first version posted there was incomplete.
@@ -47,7 +47,7 @@ Kafka v0.18.1, MySQL v0.7.0 and NATS JetStream v0.4.0 were released. Kafka v0.18
 **Breaking or behaviour changes**
 - ENUM and SET columns used to stop the CDC stream with an encoding error. They now arrive as labels, in `legacy` mode too.
 - There is no downgrade path for strict pipelines: v0.6.0 refuses their positions (`position version unsupported`). Legacy positions remain readable by v0.6.0.
-- One accepted residual remains: a restored history whose transaction commits at the same binlog offset in the same microsecond as the stored anchor would pass the check. The release notes explain why.
+- One accepted residual remains: a restored history whose transaction commits at the same binlog offset in the same microsecond as the stored anchor would pass the check. A restore cannot produce this, and no check can be finer than the server's commit clock; accepted in writing by DeVaris on #268.
 
 ### NATS JetStream v0.4.0
 
@@ -70,6 +70,6 @@ Kafka v0.18.1, MySQL v0.7.0 and NATS JetStream v0.4.0 were released. Kafka v0.18
 **Breaking or behaviour changes**
 - Refused at start: interest and work-queue retention (`nats.stream.retention_unsupported`), mirrors and sourced streams (`nats.stream.mirror_unsupported`), NATS servers older than 2.9.0 (`nats.server_unsupported`), per-subject limits that discard old messages (`nats.stream.per_subject_limits_unsupported`), a subject the stream does not store (`nats.stream.subject_not_bound`), and `ackPolicy` other than `explicit` (`nats.config.unsupported`). The release notes give a safe alternative for each.
 - On a stream with `MaxAge` and several subjects, a subject that stays quiet longer than `MaxAge` while the pipeline is stopped makes the next start stop with `nats.position.unverifiable`. The error prints a one-shot token; after checking the stream was not restored, purged or recreated, set `acceptFrontier` to the token exactly, restart, and remove it once the pipeline has read past it.
-- Known risk: if you restore the stream from a snapshot that lacks messages of the subject the source has not read yet, those messages are lost for every reader and the source cannot detect it. Stop the pipeline before restoring a stream it reads and follow the restore procedure in the connector's README.
+- **Unfixed gap (accepted 2026-12-03; no later release changes it):** restoring the stream from a snapshot that lacks messages the source has not read yet destroys those messages for every reader. The source cannot detect it, whether the pipeline is stopped or running; restore advisories catch some restores while it runs, at most once. If you restore a stream a pipeline reads: stop the pipeline, note its position and the stream's last sequence, restore, compare them, and re-publish or re-read any messages above the snapshot's last sequence. The README section "Restore risk and restore procedure" has the steps.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
