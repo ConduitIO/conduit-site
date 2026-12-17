@@ -1,0 +1,30 @@
+---
+slug: '2026-12-06-conduit-0-22-2-release'
+title: Conduit v0.22.2 release
+draft: false
+tags: [conduit, release, conduit-release]
+---
+
+[Conduit v0.22.2](https://github.com/ConduitIO/conduit/releases/tag/v0.22.2) is a patch release with three fixes to `conduit pipelines deploy` and the connector update API. The first is a data-loss fix: since v0.17.0, every restart of a Conduit server deleted the pipelines created by `deploy`, `apply` or the MCP deploy tool, with their connectors and stored source positions. **If you create pipelines with `deploy`, `apply` or the MCP deploy tool, upgrade.**
+
+<!--truncate-->
+
+### Deployed pipelines survive a restart
+
+On startup Conduit deleted every config-provisioned pipeline that had no file in the pipelines directory, and a deployed pipeline never has one. A re-deploy then started the source with no position: with Kafka it started at the end and skipped records, with Postgres it re-snapshotted and delivered duplicates. Startup now deletes a pipeline only when the store proves it came from a file that has since been removed.
+
+**Pipelines deployed on v0.17.0 to v0.22.1 come up stopped once**, with `provisioning.pipeline_origin_unknown`, because older versions did not record where a pipeline came from. Nothing is lost. Run `conduit pipelines apply <file> --yes` with the file it was deployed from, unchanged, then `conduit pipelines start <id>`; it continues from its stored position. Use `apply`, not `deploy --apply`, which skips the call when the plan is empty.
+
+### A change that would drop a source position is refused
+
+Removing, renaming or retyping a source connector deletes its position, and the replacement re-reads its source or skips records. Such a plan is now refused with `provisioning.position_reset_refused` unless you pass `--allow-position-reset` to `deploy` or `apply`. The same check runs at startup for a file in the pipelines directory: the pipeline stays stopped until you restart once with `--pipelines.allow-position-reset=<pipeline id>`.
+
+### An update with no plugin keeps the stored one
+
+A connector or processor update that named no plugin stored an empty one, and the connector could not be started or repaired. It now keeps the stored plugin, or is refused with `orchestrator.plugin_required` when there is none.
+
+### Upgrade the server before the CLI
+
+A v0.22.2 CLI refuses `deploy` and `apply` against a v0.22.1 or older server with `provisioning.server_too_old`, before anything is applied. Read the [full release notes](https://github.com/ConduitIO/conduit/blob/v0.22.2/docs/releases/v0.22.2.md).
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

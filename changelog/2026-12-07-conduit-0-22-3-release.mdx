@@ -1,0 +1,27 @@
+---
+slug: '2026-12-07-conduit-0-22-3-release'
+title: Conduit v0.22.3 release
+draft: false
+tags: [conduit, release, conduit-release]
+---
+
+[Conduit v0.22.3](https://github.com/ConduitIO/conduit/releases/tag/v0.22.3) is a patch release with one fix: `conduit generate` (Preview, since v0.20.1) now fails closed on requests to remove, mask or filter data. It used to answer them with exit 0 and a pipeline that still carried the data. **If you use `generate`, upgrade.**
+
+<!--truncate-->
+
+### `conduit generate` only produces plain connector-to-connector pipelines
+
+A request such as "remove the ssn field", "drop the email column" or "redact the credit card number" produced a pipeline even when no processor protected the data, or when the processor excluded a different field. The semantic check cannot yet tell which field a processor removes or what a filter lets through, so `generate` now refuses with `generate.sensitive_intent_unsupported` (exit 2) in two places:
+
+- **Before any provider call**, a request is refused unless every word is known: a stopword, a built-in connector name, a word from a short routing and format vocabulary, or a plain name next to `table`, `topic`, `collection`, `bucket`, `index` or `stream`. The message lists the words it did not know.
+- **After generation**, a pipeline is refused and not written if it has a processor other than the unwrap and the JSON and Avro format processors, a connector setting outside a minimal list of connection and location settings, or a dead-letter-queue block.
+
+The checks prefer false positives. "Drop duplicates", "only orders over 100" and any prompt that is not in English are refused, and there is no flag to bypass them. To remove a field or filter rows, generate the plain pipeline and add the processor by hand, for example a `field.exclude` on `.Payload.After.<field>` and `.Payload.Before.<field>`, then run `conduit pipelines validate`.
+
+A pipeline whose source and destination name the same resource written the same way is refused with `generate.self_loop`, because it would read what it writes. Only exact spellings are compared.
+
+Every successful run now carries a notice that says whether any processor was added and that no masking, filtering or transformation was applied. The text output prints it, and `--json` carries it in `result.notice` and `result.recordsUnchanged`. A script that used `generate` for such prompts now gets exit 2.
+
+### Upgrade and rollback
+
+No serialized format, stored state or protocol changes. The CLI gains the two error codes above. Rolling back restores the old behavior, including the exposure. Read the [full release notes](https://github.com/ConduitIO/conduit/blob/v0.22.3/docs/releases/v0.22.3.md).

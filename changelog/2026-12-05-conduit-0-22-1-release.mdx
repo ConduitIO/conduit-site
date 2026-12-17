@@ -1,0 +1,27 @@
+---
+slug: '2026-12-05-conduit-0-22-1-release'
+title: Conduit v0.22.1 release
+draft: false
+tags: [conduit, release, conduit-release]
+---
+
+[Conduit v0.22.1](https://github.com/ConduitIO/conduit/releases/tag/v0.22.1) is a patch release with one fix: the state store now commits to disk before Conduit acknowledges a record upstream. On v0.22.0, Badger and SQLite did not sync their commits, so a power cut could lose positions Conduit had already acknowledged, and a restart then re-read or skipped records. **Upgrade.**
+
+<!--truncate-->
+
+### Durable state commits
+
+Badger now opens with synced writes and SQLite with `synchronous=FULL`, so the commit Conduit waits for before it releases an ack is on disk. The cost is one fsync per state flush, not per record: 0.2 to 0.8 ms per flush on a Linux VM with ext4. It was not measured on cloud block storage or on macOS, where Badger now issues `F_FULLFSYNC` on every commit.
+
+### Conduit refuses to start on a store that cannot commit durably
+
+- Badger on a macOS volume that cannot do `F_FULLFSYNC` fails with `store.durability_unsupported` (config path `db.badger.path`). Move the data directory to a local volume, or opt out as below.
+- A Postgres state store on a server with `fsync=off` or a non-flushing `synchronous_commit` fails with `store.not_durable` (config path `db.postgres.connection-string`). Fix the server settings; there is no opt-out.
+
+Both checks run before any pipeline starts, so nothing is lost. To get the v0.22.0 behavior back for Badger or SQLite, set `db.allowUnsyncedCommits: true`. Conduit then logs a warning on every start, because an acknowledged position can again be lost on a power cut.
+
+### Upgrade and rollback
+
+No serialized format changes; v0.22.0 opens a store written by v0.22.1. Read the [full release notes](https://github.com/ConduitIO/conduit/blob/v0.22.1/docs/releases/v0.22.1.md).
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
