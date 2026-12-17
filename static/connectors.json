@@ -236,6 +236,194 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.7.0",
+        "name": "v0.7.0",
+        "body": "## Behaviour change: the source batches by default\n\nThe source now hands Conduit up to 100 records per read (`sdk.batch.size: 100`, `sdk.batch.delay: 0`), from `conduit-connector-sdk` v0.18.1 (#186). With the delay at 0 the batch is adaptive: the read blocks for the first record, then takes what the index workers have already queued, up to 100, with no timer. A busy index gets full batches and a quiet one gets small ones with no added latency.\n\n- Conduit persists one position per batch, so after a crash up to one batch is read again (at-least-once, unchanged).\n- To go back to one record per read, set `sdk.batch.size: \"0\"` and `sdk.batch.delay: \"0\"` on the source.\n- The destination's batching (1000 records, 1 s) is unchanged.\n\n## Behaviour change: a failing search stops the source\n\nWith the default `retries: 0`, the first failed search of an index now stops the source with `elasticsearch.source.search_failed`, and Conduit's pipeline error recovery restarts it under its default settings (#194). Before, that index silently stopped being read. On a cluster where searches fail transiently (timeouts, a rolling restart), set `retries` on the source (for example `retries: 3`, with `pollingPeriod` between attempts) so a short outage does not restart the pipeline.\n\n## Fixed\n\n- **A record's position could claim another index's unsent record** (#186). The index workers shared one position. A record could carry another index's position for a document that was still waiting to be sent, so a restart from that position skipped the document: data loss. Each record's position now covers only records sent before it. The bug predates batching and was reachable at one record per read.\n- **Teardown is safe without Open, twice, and during a Read** (#186). Teardown before Open panicked the plugin, on the path Conduit uses to validate a source configuration. Teardown during a Read raced with it, and a second Open and Teardown could leave a Read blocked for ever.\n- **Decimals under a nested nullable record keep their scale** (#186). `conduit-commons` v0.12.1 fixes how Avro unions are walked: a scale-2 decimal under a nested nullable record used to come out as `\"1.5\"`. A plain record value for a nullable record union now encodes instead of failing.\n- **The source stops instead of silently not delivering records** (#194). It used to skip a document with a log line in three places, and the next document's position then moved the index past it for good. Separately, an index whose search failed through every retry stopped being read while the source kept running, with no error. Each case now stops the source with a coded error naming the index and document (or the last search error):\n\n  | Code | Meaning and fix |\n  | --- | --- |\n  | `elasticsearch.source.payload_unencodable` | The document's `_source` could not be encoded as JSON. Report it with the document's `_source`. |\n  | `elasticsearch.source.hit_unsorted` | The search returned the document without a sort value. Check that the index's sort field holds a number on every document. |\n  | `elasticsearch.source.position_unencodable` | The record's position could not be encoded. Report it. |\n  | `elasticsearch.source.search_failed` | An index's search failed, and kept failing through `retries` more attempts (`pollingPeriod` apart). Check that the index exists and the cluster is reachable, or raise `retries`. |\n\n  The records before the document are delivered, now or after the restart; nothing after it is.\n- **The registry binary reports its version** (#195). The signed binary that `conduit connectors install` puts in place was built without the version flag and reported `v0.0.0-dev`, so Conduit listed it as `standalone:elasticsearch@v0.0.0-dev` and a pipeline pinning `standalone:elasticsearch@v0.6.1` did not match it. From v0.7.0 it reports `v0.7.0`. The v0.6.1 registry artifact is unchanged.\n- **`connector.yaml` names the right version** (#189). At the v0.6.1 tag it said `v0.5.0`. The released binary was not affected: the release build sets the version from the tag, and Conduit v0.23.0 lists it as `standalone:elasticsearch@v0.6.1`.\n\n## If you ran v0.4.0 to v0.6.1 with two or more indexes\n\nThe position bug above can have lost documents. Check before you upgrade, and re-read if any are missing.\n\n- **Who is affected.** A source on v0.4.0, v0.4.1, v0.5.0, v0.6.0 or v0.6.1, configured with two or more `indexes`, whose pipeline stopped or restarted at least once, from a graceful stop or a crash. Every index worker shared one position in `source/worker.go` from v0.4.0 to v0.6.1; v0.3.0 has no index workers. A source with one index never had the bug: no other index's update can enter its records' positions.\n- **What may be missing.** For one index, the documents whose sort value lies between the last document delivered and a later one that another index's record claimed. They are lost only if the pipeline restarted while that claim was the persisted position. The source then resumed that index after a document it had never delivered.\n- **How to check.** For each index, compare what is in Elasticsearch with what reached the destination over the period before the upgrade: the document count per index, or the set of `id` keys. Each record's key is `{\"id\": \u003cdocument _id\u003e}`, and `opencdc.collection` in its metadata names the index (both since v0.4.0).\n- **How to recover.** Re-read from the start with v0.7.0: create a new pipeline, or reset the source's position. With no position, the source reads every index from its first document. Records are keyed by `id`, so a destination that upserts by key converges; one that appends gets each document again.\n\n## Security\n\n- The binaries are built with Go 1.26.11 or later, which fixes GO-2026-6859 in `net/http` (#187). The module's `go` directive is now 1.26.11, so Go's toolchain rule builds with at least that version.\n\n## Upgrade\n\nReplace the binary. Consider raising `retries` (see above). To keep one record per read, set `sdk.batch.size: \"0\"` and `sdk.batch.delay: \"0\"` on the source. No position format changed: v0.6.1 reads positions written by v0.7.0, and rolling back brings back the position bug above.\n\n## Docs and dependencies\n\n- README: action metadata, the source, and parameter names corrected (#189).\n- `conduit-connector-sdk` v0.17.0 to v0.18.1, `conduit-commons` v0.10.0 to v0.12.1 (#177, #186), `iskorotkov/avro` v2.34.0 to v2.35.1 (#183, #192), `connector-publish-action` v1.0.8 (#190).\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-17T21:09:00Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.7.0",
+        "assets": [
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T21:18:08Z",
+            "updated_at": "2026-12-17T21:18:09Z",
+            "download_count": 0,
+            "size": 13510590
+          },
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-17T21:18:08Z",
+            "updated_at": "2026-12-17T21:18:09Z",
+            "download_count": 0,
+            "size": 14596961
+          },
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Linux_arm64.tar.gz",
+            "created_at": "2026-12-17T21:18:08Z",
+            "updated_at": "2026-12-17T21:18:09Z",
+            "download_count": 0,
+            "size": 12745839
+          },
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Linux_i386.tar.gz",
+            "created_at": "2026-12-17T21:18:06Z",
+            "updated_at": "2026-12-17T21:18:07Z",
+            "download_count": 0,
+            "size": 13070120
+          },
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-17T21:18:08Z",
+            "updated_at": "2026-12-17T21:18:09Z",
+            "download_count": 0,
+            "size": 14227089
+          },
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Windows_arm64.tar.gz",
+            "created_at": "2026-12-17T21:18:06Z",
+            "updated_at": "2026-12-17T21:18:07Z",
+            "download_count": 0,
+            "size": 12855167
+          },
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Windows_i386.tar.gz",
+            "created_at": "2026-12-17T21:18:06Z",
+            "updated_at": "2026-12-17T21:18:07Z",
+            "download_count": 0,
+            "size": 13736013
+          },
+          {
+            "name": "conduit-connector-elasticsearch_0.7.0_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/conduit-connector-elasticsearch_0.7.0_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-17T21:18:06Z",
+            "updated_at": "2026-12-17T21:18:07Z",
+            "download_count": 0,
+            "size": 14767898
+          },
+          {
+            "name": "elasticsearch_v0.7.0_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_darwin_amd64.tar.gz",
+            "created_at": "2026-12-17T21:13:09Z",
+            "updated_at": "2026-12-17T21:13:10Z",
+            "download_count": 1,
+            "size": 14371894
+          },
+          {
+            "name": "elasticsearch_v0.7.0_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T21:13:09Z",
+            "updated_at": "2026-12-17T21:13:10Z",
+            "download_count": 1,
+            "size": 9769
+          },
+          {
+            "name": "elasticsearch_v0.7.0_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T21:14:31Z",
+            "updated_at": "2026-12-17T21:14:34Z",
+            "download_count": 0,
+            "size": 13170847
+          },
+          {
+            "name": "elasticsearch_v0.7.0_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T21:14:31Z",
+            "updated_at": "2026-12-17T21:14:32Z",
+            "download_count": 0,
+            "size": 9581
+          },
+          {
+            "name": "elasticsearch_v0.7.0_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_linux_amd64.tar.gz",
+            "created_at": "2026-12-17T21:10:28Z",
+            "updated_at": "2026-12-17T21:10:30Z",
+            "download_count": 1,
+            "size": 14031074
+          },
+          {
+            "name": "elasticsearch_v0.7.0_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T21:10:28Z",
+            "updated_at": "2026-12-17T21:10:29Z",
+            "download_count": 1,
+            "size": 9534
+          },
+          {
+            "name": "elasticsearch_v0.7.0_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_linux_arm64.tar.gz",
+            "created_at": "2026-12-17T21:11:49Z",
+            "updated_at": "2026-12-17T21:11:51Z",
+            "download_count": 1,
+            "size": 12435347
+          },
+          {
+            "name": "elasticsearch_v0.7.0_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-elasticsearch/releases/download/v0.7.0/elasticsearch_v0.7.0_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T21:11:49Z",
+            "updated_at": "2026-12-17T21:11:49Z",
+            "download_count": 1,
+            "size": 9675
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.6.1",
         "name": "v0.6.1",
         "body": "perf(destination): build bulk request without per-record reflection + batch by default (#175, #176)",
@@ -421,7 +609,7 @@
             "size": 9819
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.6.0",
@@ -4396,6 +4584,194 @@
     "fork_count": 3,
     "releases": [
       {
+        "tag_name": "v0.11.1",
+        "name": "v0.11.1",
+        "body": "## Fixed\n\n- **The registry binary reports its version** (#160). The signed binary that `conduit connectors install` puts in place was built without the version flag and reported `(devel)`, so Conduit listed it as `standalone:generator@(devel)` and a pipeline pinning `standalone:generator@v0.11.0` did not match it. The generator binary in this release reports its tag; the v0.11.0 registry artifact is unchanged.\n\n## Security\n\n- The binaries are built with Go 1.26.11 or later, which fixes GO-2026-6859 in `net/http` (#157). The module's `go` directive moves from 1.26.9 to 1.26.11, so Go's toolchain rule builds with at least that version.\n\n## Upgrade\n\nReplace the binary. No setting, record shape or position changes; rolling back to v0.11.0 is safe.\n\n## Other changes\n\n- CI: publish with `connector-publish-action` v1.0.8 (#158).\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-17T18:16:44Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.11.1",
+        "assets": [
+          {
+            "name": "conduit-connector-generator_0.11.1_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:20:44Z",
+            "updated_at": "2026-12-17T18:20:46Z",
+            "download_count": 1,
+            "size": 8171776
+          },
+          {
+            "name": "conduit-connector-generator_0.11.1_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:20:44Z",
+            "updated_at": "2026-12-17T18:20:45Z",
+            "download_count": 1,
+            "size": 8745502
+          },
+          {
+            "name": "conduit-connector-generator_0.11.1_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:20:45Z",
+            "updated_at": "2026-12-17T18:20:47Z",
+            "download_count": 1,
+            "size": 7795568
+          },
+          {
+            "name": "conduit-connector-generator_0.11.1_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Linux_i386.tar.gz",
+            "created_at": "2026-12-17T18:20:45Z",
+            "updated_at": "2026-12-17T18:20:46Z",
+            "download_count": 1,
+            "size": 8174023
+          },
+          {
+            "name": "conduit-connector-generator_0.11.1_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:20:44Z",
+            "updated_at": "2026-12-17T18:20:45Z",
+            "download_count": 1,
+            "size": 8546592
+          },
+          {
+            "name": "conduit-connector-generator_0.11.1_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Windows_arm64.tar.gz",
+            "created_at": "2026-12-17T18:20:44Z",
+            "updated_at": "2026-12-17T18:20:45Z",
+            "download_count": 1,
+            "size": 7891663
+          },
+          {
+            "name": "conduit-connector-generator_0.11.1_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Windows_i386.tar.gz",
+            "created_at": "2026-12-17T18:20:45Z",
+            "updated_at": "2026-12-17T18:20:46Z",
+            "download_count": 1,
+            "size": 8503492
+          },
+          {
+            "name": "conduit-connector-generator_0.11.1_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/conduit-connector-generator_0.11.1_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:20:47Z",
+            "updated_at": "2026-12-17T18:20:48Z",
+            "download_count": 1,
+            "size": 8779788
+          },
+          {
+            "name": "generator_v0.11.1_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_darwin_amd64.tar.gz",
+            "created_at": "2026-12-17T18:18:12Z",
+            "updated_at": "2026-12-17T18:18:13Z",
+            "download_count": 1,
+            "size": 8640344
+          },
+          {
+            "name": "generator_v0.11.1_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:18:12Z",
+            "updated_at": "2026-12-17T18:18:12Z",
+            "download_count": 1,
+            "size": 9331
+          },
+          {
+            "name": "generator_v0.11.1_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:18:37Z",
+            "updated_at": "2026-12-17T18:18:38Z",
+            "download_count": 2,
+            "size": 8037731
+          },
+          {
+            "name": "generator_v0.11.1_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:18:37Z",
+            "updated_at": "2026-12-17T18:18:37Z",
+            "download_count": 2,
+            "size": 9331
+          },
+          {
+            "name": "generator_v0.11.1_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_linux_amd64.tar.gz",
+            "created_at": "2026-12-17T18:17:23Z",
+            "updated_at": "2026-12-17T18:17:24Z",
+            "download_count": 1,
+            "size": 8455302
+          },
+          {
+            "name": "generator_v0.11.1_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:17:23Z",
+            "updated_at": "2026-12-17T18:17:24Z",
+            "download_count": 1,
+            "size": 9378
+          },
+          {
+            "name": "generator_v0.11.1_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:17:48Z",
+            "updated_at": "2026-12-17T18:17:49Z",
+            "download_count": 1,
+            "size": 7674440
+          },
+          {
+            "name": "generator_v0.11.1_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.1/generator_v0.11.1_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:17:48Z",
+            "updated_at": "2026-12-17T18:17:48Z",
+            "download_count": 1,
+            "size": 9566
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.11.0",
         "name": "v0.11.0",
         "body": "## v0.11.0\n\nMoves to `conduit-connector-sdk` v0.18.1 and takes its new default source batching.\n\n### Changes\n\n- **Batched reads by default.** `sdk.batch.size` now defaults to `100` and `sdk.batch.delay` to `0` (adaptive drain). Generator-sourced pipelines, including benchmark pipelines, read faster at default settings. With a finite `recordCount`, the last partial batch is delivered without waiting for a full one. (#155)\n\nTo go back to one record per read, set `sdk.batch.size: 0` and `sdk.batch.delay: 0`.\n\n**Full changelog:** https://github.com/ConduitIO/conduit-connector-generator/compare/v0.10.10...v0.11.0\n",
@@ -4581,7 +4957,7 @@
             "size": 9569
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.10.10",
@@ -12107,6 +12483,194 @@
     "fork_count": 2,
     "releases": [
       {
+        "tag_name": "v0.9.1",
+        "name": "v0.9.1",
+        "body": "## Fixed\n\n- **The registry binary reports its version** (#106). The signed binary that `conduit connectors install` puts in place was built without the version flag and reported `(devel)`, so Conduit listed it as `standalone:log@(devel)` and a pipeline pinning `standalone:log@v0.9.0` did not match it. The log binary in this release reports its tag; the v0.9.0 registry artifact is unchanged.\n\n## Security\n\n- The binaries are built with Go 1.26.11 or later, which fixes GO-2026-6859 in `net/http` (#102). The module's `go` directive moves from 1.26.9 to 1.26.11, so Go's toolchain rule builds with at least that version.\n\n## Upgrade\n\nReplace the binary. No setting, record shape or position changes; rolling back to v0.9.0 is safe.\n\n## Other changes\n\n- Docs: links point at conduitdata.io instead of conduit.io (#104).\n- CI: publish with `connector-publish-action` v1.0.8 (#103).\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-17T18:16:50Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.9.1",
+        "assets": [
+          {
+            "name": "conduit-connector-log_0.9.1_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:21:21Z",
+            "updated_at": "2026-12-17T18:21:22Z",
+            "download_count": 1,
+            "size": 7384013
+          },
+          {
+            "name": "conduit-connector-log_0.9.1_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:21:20Z",
+            "updated_at": "2026-12-17T18:21:20Z",
+            "download_count": 1,
+            "size": 7972362
+          },
+          {
+            "name": "conduit-connector-log_0.9.1_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:21:21Z",
+            "updated_at": "2026-12-17T18:21:22Z",
+            "download_count": 1,
+            "size": 7034136
+          },
+          {
+            "name": "conduit-connector-log_0.9.1_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Linux_i386.tar.gz",
+            "created_at": "2026-12-17T18:21:21Z",
+            "updated_at": "2026-12-17T18:21:22Z",
+            "download_count": 1,
+            "size": 7410875
+          },
+          {
+            "name": "conduit-connector-log_0.9.1_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:21:21Z",
+            "updated_at": "2026-12-17T18:21:22Z",
+            "download_count": 1,
+            "size": 7778959
+          },
+          {
+            "name": "conduit-connector-log_0.9.1_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Windows_arm64.tar.gz",
+            "created_at": "2026-12-17T18:21:20Z",
+            "updated_at": "2026-12-17T18:21:20Z",
+            "download_count": 1,
+            "size": 7127411
+          },
+          {
+            "name": "conduit-connector-log_0.9.1_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Windows_i386.tar.gz",
+            "created_at": "2026-12-17T18:21:20Z",
+            "updated_at": "2026-12-17T18:21:20Z",
+            "download_count": 1,
+            "size": 7738860
+          },
+          {
+            "name": "conduit-connector-log_0.9.1_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/conduit-connector-log_0.9.1_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:21:20Z",
+            "updated_at": "2026-12-17T18:21:20Z",
+            "download_count": 1,
+            "size": 8010821
+          },
+          {
+            "name": "log_v0.9.1_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_darwin_amd64.tar.gz",
+            "created_at": "2026-12-17T18:18:16Z",
+            "updated_at": "2026-12-17T18:18:17Z",
+            "download_count": 1,
+            "size": 7869395
+          },
+          {
+            "name": "log_v0.9.1_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:18:16Z",
+            "updated_at": "2026-12-17T18:18:16Z",
+            "download_count": 1,
+            "size": 9296
+          },
+          {
+            "name": "log_v0.9.1_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:18:43Z",
+            "updated_at": "2026-12-17T18:18:44Z",
+            "download_count": 2,
+            "size": 7244228
+          },
+          {
+            "name": "log_v0.9.1_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:18:43Z",
+            "updated_at": "2026-12-17T18:18:43Z",
+            "download_count": 2,
+            "size": 9249
+          },
+          {
+            "name": "log_v0.9.1_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_linux_amd64.tar.gz",
+            "created_at": "2026-12-17T18:17:23Z",
+            "updated_at": "2026-12-17T18:17:24Z",
+            "download_count": 1,
+            "size": 7684581
+          },
+          {
+            "name": "log_v0.9.1_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:17:23Z",
+            "updated_at": "2026-12-17T18:17:23Z",
+            "download_count": 1,
+            "size": 9155
+          },
+          {
+            "name": "log_v0.9.1_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:17:49Z",
+            "updated_at": "2026-12-17T18:17:50Z",
+            "download_count": 1,
+            "size": 6903389
+          },
+          {
+            "name": "log_v0.9.1_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.1/log_v0.9.1_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:17:49Z",
+            "updated_at": "2026-12-17T18:17:50Z",
+            "download_count": 1,
+            "size": 9394
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.9.0",
         "name": "v0.9.0",
         "body": "## v0.9.0\n\nMoves to `conduit-connector-sdk` v0.18.1.\n\n### Changes\n\n- **SDK v0.18.1.** The log connector is destination-only, so the SDK's new source batching default does not apply. It picks up the SDK's destination changes: acks are sent in the order records arrive, at most once per record, and a destination write that reports an out-of-range count no longer panics. No configuration changes. (#100)\n\n**Full changelog:** https://github.com/ConduitIO/conduit-connector-log/compare/v0.8.0...v0.9.0\n",
@@ -12292,7 +12856,7 @@
             "size": 9538
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.8.0",
@@ -15331,6 +15895,172 @@
     "fork_count": 4,
     "releases": [
       {
+        "tag_name": "v0.7.1",
+        "name": "v0.7.1",
+        "body": "## Fixed\n\n- **`connector.yaml` names the right version.** At the v0.7.0 tag, `connector.yaml` said `specification.version: v0.4.0` (#270 corrected it on `main`). The released v0.7.0 binary was not affected: the release build sets the version from the tag (`-X …version={{ .Tag }}` in `.goreleaser.yml`), and Conduit v0.23.0 lists it as `standalone:mysql@v0.7.0`. Only something that reads `connector.yaml` at the tag saw `v0.4.0`.\n\n## Docs\n\n- Strict pipelines cannot be downgraded below v0.7.0: a position in strict mode is refused with `position version unsupported` (#270).\n- The saved-position and snapshot refusal codes are documented (#277).\n- A compatible-systems table, and CI that proves MariaDB is refused at start (#272).\n\n## Security\n\nNo toolchain change: v0.7.0 was already built with Go 1.26.11, which includes the fix for GO-2026-6859.\n\n## Upgrade\n\nReplace the binary. No setting, record shape or position format changes. Rolling back to v0.7.0 is safe.\n\n## Dependencies and CI\n\nconduit-commons v0.14.0 (#271), iskorotkov/avro v2.35.1 (#278). No module goes down. The publish workflow pins `connector-publish-action` to v1.0.8 by commit (#280).\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-17T18:16:56Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.7.1",
+        "assets": [
+          {
+            "name": "conduit-connector-mysql_0.7.1_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/conduit-connector-mysql_0.7.1_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:21:14Z",
+            "updated_at": "2026-12-17T18:21:15Z",
+            "download_count": 1,
+            "size": 10295358
+          },
+          {
+            "name": "conduit-connector-mysql_0.7.1_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/conduit-connector-mysql_0.7.1_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:21:12Z",
+            "updated_at": "2026-12-17T18:21:13Z",
+            "download_count": 1,
+            "size": 11040295
+          },
+          {
+            "name": "conduit-connector-mysql_0.7.1_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/conduit-connector-mysql_0.7.1_Linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:21:14Z",
+            "updated_at": "2026-12-17T18:21:14Z",
+            "download_count": 1,
+            "size": 9769073
+          },
+          {
+            "name": "conduit-connector-mysql_0.7.1_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/conduit-connector-mysql_0.7.1_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:21:12Z",
+            "updated_at": "2026-12-17T18:21:13Z",
+            "download_count": 1,
+            "size": 10785628
+          },
+          {
+            "name": "conduit-connector-mysql_0.7.1_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/conduit-connector-mysql_0.7.1_Windows_arm64.tar.gz",
+            "created_at": "2026-12-17T18:21:12Z",
+            "updated_at": "2026-12-17T18:21:13Z",
+            "download_count": 1,
+            "size": 9872550
+          },
+          {
+            "name": "conduit-connector-mysql_0.7.1_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/conduit-connector-mysql_0.7.1_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:21:12Z",
+            "updated_at": "2026-12-17T18:21:13Z",
+            "download_count": 1,
+            "size": 11073047
+          },
+          {
+            "name": "mysql_v0.7.1_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_darwin_amd64.tar.gz",
+            "created_at": "2026-12-17T18:19:40Z",
+            "updated_at": "2026-12-17T18:19:41Z",
+            "download_count": 1,
+            "size": 10862166
+          },
+          {
+            "name": "mysql_v0.7.1_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:19:40Z",
+            "updated_at": "2026-12-17T18:19:40Z",
+            "download_count": 1,
+            "size": 9514
+          },
+          {
+            "name": "mysql_v0.7.1_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:20:32Z",
+            "updated_at": "2026-12-17T18:20:33Z",
+            "download_count": 2,
+            "size": 10064868
+          },
+          {
+            "name": "mysql_v0.7.1_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:20:32Z",
+            "updated_at": "2026-12-17T18:20:32Z",
+            "download_count": 2,
+            "size": 9404
+          },
+          {
+            "name": "mysql_v0.7.1_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_linux_amd64.tar.gz",
+            "created_at": "2026-12-17T18:17:55Z",
+            "updated_at": "2026-12-17T18:17:57Z",
+            "download_count": 1,
+            "size": 10623013
+          },
+          {
+            "name": "mysql_v0.7.1_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:17:55Z",
+            "updated_at": "2026-12-17T18:17:56Z",
+            "download_count": 1,
+            "size": 9557
+          },
+          {
+            "name": "mysql_v0.7.1_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:18:47Z",
+            "updated_at": "2026-12-17T18:18:48Z",
+            "download_count": 1,
+            "size": 9556322
+          },
+          {
+            "name": "mysql_v0.7.1_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mysql/releases/download/v0.7.1/mysql_v0.7.1_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:18:47Z",
+            "updated_at": "2026-12-17T18:18:48Z",
+            "download_count": 1,
+            "size": 9502
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.7.0",
         "name": "v0.7.0",
         "body": "This release fixes four ways the MySQL source could skip, duplicate or silently change records. It also adds strict type handling. Read **Upgrading** before rolling it out: some setups that v0.6.0 accepted are now refused.\n\n## Fixed\n\n- **A position read from a different server is refused** (#262; #220, #240). After a failover, a restore or a reconnect to another host, the source used to resume from a binlog position recorded on the old server and could skip or replay events. Every binlog connection is now checked against the server identity stored in the position, and a mismatch stops the source with a coded error. A dropped binlog stream (`mysql.cdc.stream_lost`) now stops the source. Conduit's restart then re-runs these checks, so a reconnect can't bypass them.\n- **A backup restore that keeps the server UUID is refused** (#268; #266). Each CDC position now records the binlog event it ends at: its offset, plus the transaction's microsecond commit time. When a pipeline starts, the source checks that this event is still there. If the history was rewritten, it refuses with `mysql.cdc.position_event_mismatch`. This works with `gtid_mode` on and off. A fresh snapshot starts its own binlog file, so a position saved mid-snapshot is anchored too.\n- **Snapshot chunks are re-checked against the table's key** (#263; #209, #210). If the key definition changed during a chunk's SELECT, the chunk is discarded and the snapshot stops with a coded error rather than reading the wrong rows. BIT, ENUM and SET key columns are paged by their numeric value.\n- **NULL and DECIMAL are delivered faithfully in strict mode** (#265; #191). See below.\n\n## New: `types.mode`\n\n`types.mode=strict` delivers `NULL` as null (nullable schema unions), DECIMAL and NUMERIC as their exact digits (a string, by default), and unsigned BIGINT without overflow. ENUM and SET arrive as their labels from both snapshot and CDC. The mode is stamped into every position, so a pipeline can't silently switch shapes. The README documents the switch procedure (`types.acceptChangeFrom`).\n\n- **Existing pipelines stay in `legacy`**, with the same value shapes as v0.6.0, until you opt in. One exception: ENUM and SET columns used to stop the CDC stream with an encoding error, and they now arrive as labels.\n- **A new pipeline with no `types.mode` runs as `legacy` and logs a warning.** The next release will refuse it, so set `types.mode=strict`.\n\n## Upgrading\n\n- **MySQL 8.0.1 or later is required.** Earlier servers don't record transaction commit times, which the restore check needs. They are refused with `mysql.server.version_unsupported`. MySQL 5.7 is end-of-life. Stay on v0.6.0 if you can't upgrade the server.\n- **MariaDB is refused by default** (`mysql.server.identity_unavailable`), because it has no `@@server_uuid`. `cdc.allowUnverifiedServer=true` lets it run, but the source can then silently skip events after a backup restore. A native MariaDB check is tracked in #269.\n- **Snapshots need the RELOAD privilege.** A fresh snapshot runs `FLUSH NO_WRITE_TO_BINLOG BINARY LOGS`. Without the privilege it fails closed.\n- **There is no downgrade path for strict pipelines.** Their positions use envelope version 4, and v0.6.0 refuses them (`position version unsupported`). Legacy positions remain readable by v0.6.0.\n- **One accepted residual remains.** A restored history whose transaction commits at the same binlog offset in the same microsecond as the stored anchor would pass the check. A restore can't produce this, and no check can be finer than the server's commit clock. Accepted in writing on #268.\n\n**Full changelog**: https://github.com/ConduitIO/conduit-connector-mysql/compare/v0.6.0...v0.7.0\n",
@@ -15494,7 +16224,7 @@
             "size": 9607
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.6.0",
@@ -23637,6 +24367,194 @@
     "fork_count": 5,
     "releases": [
       {
+        "tag_name": "v0.17.0",
+        "name": "v0.17.0",
+        "body": "# v0.17.0\n\nThe destination can write OCSF events into Amazon Security Lake custom sources (`layout: security-lake`), and the\nsource and destination can assume an IAM role with their static keys (`aws.assumeRole.*`).\n\nNothing changes for an existing pipeline that does not set the new settings: the default layout, its objects and\nevery position format behave as in v0.16.0.\n\n## Destination: Amazon Security Lake (`layout: security-lake`)\n\n([#1187](https://github.com/ConduitIO/conduit-connector-s3/pull/1187); design: ConduitIO/conduit\n`docs/design-documents/20261214-security-data-connectors.md`, section 2b; premises verified on a real Security Lake\nin ConduitIO/conduit#3807)\n\n| Setting | Default | What it does |\n| --- | --- | --- |\n| `layout` | `default` | `default` (the format's objects under `prefix`, as before) or `security-lake` |\n| `securityLake.sources` | (none) | `\u003cclass_uid\u003e:\u003csourceName\u003e:\u003csourceVersion\u003e`, comma-separated, one custom source per class |\n| `securityLake.accountId` | (none) | The `accountId` partition, 12 digits |\n| `securityLake.region` | `aws.region` | The `region` partition |\n\n`layout: security-lake` requires `format: parquet`, no `prefix`, `partitioner: none` and no `format.parquet.typed`.\nCompression is zstd by default, or `compression: snappy`.\n\n- **Where objects go.** `ext/\u003csourceName\u003e/\u003csourceVersion\u003e/region=\u003cr\u003e/accountId=\u003ca\u003e/eventDay=\u003cYYYYMMDD\u003e/`, the\n  location Security Lake gives each custom source. `eventDay` is the UTC day of the record's own `time`. One object\n  holds one class.\n- **Columns.** Typed Parquet from the OCSF 1.3.0 schema of the record's `class_uid`. `unmapped`, any other generic\n  object, `json_t` values and objects nested deeper than four levels are written as their JSON encoding, so nothing\n  is lost.\n- **Numbers.** An integral number within 2^53 is written to an int or long column. Any other value for such a\n  column is refused, never coerced.\n- **Acknowledgment.** A record is acknowledged only after the `PutObject` of every object of its group. Every\n  `PutObject` sends `If-None-Match: *` with a unique key, so nothing is overwritten.\n- **No Open probe** in this layout: the Security Lake provider role cannot delete the probe object.\n- **Window and object size.** Set `sdk.batch.size: 100000` and `sdk.batch.delay: 5m` in the pipeline (about\n  64 MiB of typed events). The layout does not change the batch settings. It logs `securitylake.small_objects` at\n  Open when the settings it sees are below those values, and `securitylake.batch_unseen` when it sees none (always on\n  arch-v2, where the engine batches and the connector cannot see the settings). Objects over 64 MiB are split.\n\nEach refusal fails that record (nack, so the dead-letter-queue policy applies). The records before it in the batch\nare written and acknowledged; as with every SDK destination, the records after it in the same batch are nacked with\nit and delivered again.\n\n| Code | Meaning and fix |\n| --- | --- |\n| `securitylake.schema_missing` | `metadata.version` or `class_uid` is missing, or names no built-in schema (only OCSF 1.3.0). Map the event to OCSF 1.3.0. |\n| `securitylake.ocsf_version_unsupported` | `metadata.version` is above 1.3, which Security Lake does not take. Use a 1.3.0 mapping. |\n| `securitylake.class_unrouted` | No custom source is configured for the class. Add one to `securityLake.sources`. |\n| `securitylake.time_missing` | `time` is missing or not epoch milliseconds. Ingest time is never used. |\n| `securitylake.account_mismatch` | `cloud.account.uid` differs from `securityLake.accountId`. Route the record to that account's destination. A record without an account goes to `accountId=external`. |\n| `securitylake.schema_mismatch` | A value does not fit its column, an attribute is not in the class, or a string is not valid UTF-8. Fix the mapping. |\n| `securitylake.record_too_large` | The record alone encodes to more than 64 MiB. Trim it (for example a large `raw_data`) before the destination. |\n\nNew dependency: `github.com/conduitio/conduit-processor-ocsf-validate` v0.1.0, for its `ocsf` package (standard\nlibrary only; it embeds the OCSF 1.3.0 and 1.10.0 schemas).\n\n## Assume an IAM role (`aws.assumeRole.*`)\n\n([#1188](https://github.com/ConduitIO/conduit-connector-s3/pull/1188))\n\n| Setting | Default | What it does |\n| --- | --- | --- |\n| `aws.assumeRole.arn` | (none) | An IAM role to assume with `aws.accessKeyId` and `aws.secretAccessKey`, on the source and the destination |\n| `aws.assumeRole.externalId` | (none) | The external ID the role's trust policy requires. Only with `aws.assumeRole.arn` |\n\n- The role is assumed once at Open. The S3 client and the notification-mode clients (SQS, SNS, EventBridge) use the\n  assumed credentials. They are refreshed 5 minutes before they expire (15-minute sessions).\n- STS is called at `aws.endpoint` when it is set. An S3-only endpoint (a VPC interface endpoint, for example) has no\n  STS, so Open fails with `s3.auth.assume_role_failed`.\n- Refused at configure time: a role with no static keys (ambient credentials are not used as the base), an external\n  ID without a role, a value that is not an IAM role ARN, and an external ID over 1224 characters.\n\n| Code | Meaning and fix |\n| --- | --- |\n| `s3.auth.assume_role_failed` | STS refused the role, at Open or on a refresh: the role or its trust policy changed, the external ID is wrong, or the base keys were revoked. Nothing is read or written with the old credentials: on the destination nothing is acknowledged, on the source the position does not move. Fix the role or the keys and restart. |\n\nNot yet verified against real AWS with a Security Lake provider role; the tests use a fake STS server.\n\n## Binary size\n\nlinux/amd64, `-trimpath -ldflags \"-s -w\"`: 56.77 MB at v0.16.0, 58.47 MB at v0.17.0 (+1.69 MB, the embedded OCSF\nschemas and the Security Lake writer).\n\n## Upgrade steps\n\n1. Upgrading needs no change.\n2. To write into Security Lake: create the custom source in Security Lake, give the connector the provider role\n   (`aws.assumeRole.arn`, `aws.assumeRole.externalId`) with static keys allowed to assume it, set\n   `format: parquet`, `layout: security-lake`, `securityLake.sources` and `securityLake.accountId`, and set\n   `sdk.batch.size: 100000` and `sdk.batch.delay: 5m` in the pipeline.\n\n## Rollback\n\nv0.16.0 refuses an unknown setting at configure time, so remove `layout`, `securityLake.*` and `aws.assumeRole.*`\nbefore rolling back. No position or state format changed. Objects already written to Security Lake stay where they\nare.\n\n## Other changes\n\n- The registry binary reports its version ([#1190](https://github.com/ConduitIO/conduit-connector-s3/pull/1190)). The signed binary that `conduit connectors install` puts in place was built without the version flag and reported `(devel)`, so Conduit listed it as `standalone:s3@(devel)` and a pipeline pinning `standalone:s3@v0.16.0` did not match it. The v0.17.0 binary reports `v0.17.0`; the v0.16.0 registry artifact is unchanged.\n- Tests: the chaos tests skip the Open probe object when they scan the outputs\n  ([#1186](https://github.com/ConduitIO/conduit-connector-s3/pull/1186)).\n- Dependencies: no module went down (`git diff v0.16.0 -- go.mod`); the only change is the new\n  `conduit-processor-ocsf-validate` v0.1.0.\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-17T18:16:41Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.17.0",
+        "assets": [
+          {
+            "name": "conduit-connector-s3_0.17.0_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:26:07Z",
+            "updated_at": "2026-12-17T18:26:09Z",
+            "download_count": 0,
+            "size": 16538792
+          },
+          {
+            "name": "conduit-connector-s3_0.17.0_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:26:08Z",
+            "updated_at": "2026-12-17T18:26:09Z",
+            "download_count": 0,
+            "size": 18292360
+          },
+          {
+            "name": "conduit-connector-s3_0.17.0_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:26:07Z",
+            "updated_at": "2026-12-17T18:26:08Z",
+            "download_count": 0,
+            "size": 15641208
+          },
+          {
+            "name": "conduit-connector-s3_0.17.0_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Linux_i386.tar.gz",
+            "created_at": "2026-12-17T18:26:07Z",
+            "updated_at": "2026-12-17T18:26:08Z",
+            "download_count": 0,
+            "size": 16532408
+          },
+          {
+            "name": "conduit-connector-s3_0.17.0_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:26:06Z",
+            "updated_at": "2026-12-17T18:26:07Z",
+            "download_count": 0,
+            "size": 17825923
+          },
+          {
+            "name": "conduit-connector-s3_0.17.0_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Windows_arm64.tar.gz",
+            "created_at": "2026-12-17T18:26:06Z",
+            "updated_at": "2026-12-17T18:26:07Z",
+            "download_count": 0,
+            "size": 15765189
+          },
+          {
+            "name": "conduit-connector-s3_0.17.0_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Windows_i386.tar.gz",
+            "created_at": "2026-12-17T18:26:06Z",
+            "updated_at": "2026-12-17T18:26:07Z",
+            "download_count": 0,
+            "size": 17307814
+          },
+          {
+            "name": "conduit-connector-s3_0.17.0_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/conduit-connector-s3_0.17.0_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-17T18:26:06Z",
+            "updated_at": "2026-12-17T18:26:07Z",
+            "download_count": 0,
+            "size": 18330388
+          },
+          {
+            "name": "s3_v0.17.0_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_darwin_amd64.tar.gz",
+            "created_at": "2026-12-17T18:20:48Z",
+            "updated_at": "2026-12-17T18:20:50Z",
+            "download_count": 1,
+            "size": 17969598
+          },
+          {
+            "name": "s3_v0.17.0_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:20:48Z",
+            "updated_at": "2026-12-17T18:20:48Z",
+            "download_count": 1,
+            "size": 9421
+          },
+          {
+            "name": "s3_v0.17.0_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_darwin_arm64.tar.gz",
+            "created_at": "2026-12-17T18:22:07Z",
+            "updated_at": "2026-12-17T18:22:08Z",
+            "download_count": 1,
+            "size": 16131528
+          },
+          {
+            "name": "s3_v0.17.0_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:22:07Z",
+            "updated_at": "2026-12-17T18:22:08Z",
+            "download_count": 1,
+            "size": 9186
+          },
+          {
+            "name": "s3_v0.17.0_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_linux_amd64.tar.gz",
+            "created_at": "2026-12-17T18:18:09Z",
+            "updated_at": "2026-12-17T18:18:11Z",
+            "download_count": 1,
+            "size": 17542421
+          },
+          {
+            "name": "s3_v0.17.0_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:18:09Z",
+            "updated_at": "2026-12-17T18:18:09Z",
+            "download_count": 1,
+            "size": 9186
+          },
+          {
+            "name": "s3_v0.17.0_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_linux_arm64.tar.gz",
+            "created_at": "2026-12-17T18:19:28Z",
+            "updated_at": "2026-12-17T18:19:29Z",
+            "download_count": 1,
+            "size": 15268316
+          },
+          {
+            "name": "s3_v0.17.0_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-s3/releases/download/v0.17.0/s3_v0.17.0_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-17T18:19:28Z",
+            "updated_at": "2026-12-17T18:19:29Z",
+            "download_count": 1,
+            "size": 9296
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.16.0",
         "name": "v0.16.0",
         "body": "## What's Changed\n* go.mod: bump github.com/aws/aws-sdk-go-v2/credentials from 1.21.7 to 1.21.8 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-s3/pull/1166\n* go.mod: bump github.com/aws/aws-sdk-go-v2/config from 1.33.26 to 1.33.27 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-s3/pull/1164\n* go.mod: bump github.com/aws/aws-sdk-go-v2/service/s3 from 1.117.1 to 1.118.1 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-s3/pull/1167\n* go.mod: bump github.com/aws/aws-sdk-go-v2/service/sts from 1.55.0 to 1.56.1 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-s3/pull/1171\n* go.mod: bump github.com/aws/aws-sdk-go-v2/config from 1.33.27 to 1.33.30 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-s3/pull/1168\n* feat(source): split objects into records by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1172\n* ci: add the guard mutation gate by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1173\n* feat(source): read Parquet with apache/arrow-go by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1174\n* feat(destination): typed Parquet columns and zstd by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1175\n* docs(source): Parquet payload reason and memory-bound scope; test short nested leaves by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1176\n* test(source): name the nested-leaf test in the Parquet guards by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1177\n* go.mod: bump github.com/aws/smithy-go from 1.29.0 to 1.30.0 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-s3/pull/1179\n* go.mod: bump github.com/iskorotkov/avro/v2 from 2.34.0 to 2.35.1 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-s3/pull/1180\n* feat(source): position format v4 and settings for notification mode by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1178\n* feat(source): notification intake from SQS (mode still refused) by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1181\n* feat(source): reconciliation for notification mode, and turn the mode on by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1182\n* chore(release): v0.16.0 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-s3/pull/1184\n\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-s3/compare/v0.15.0...v0.16.0",
@@ -23822,7 +24740,7 @@
             "size": 9109
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.15.0",
