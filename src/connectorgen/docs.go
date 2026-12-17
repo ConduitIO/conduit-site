@@ -218,6 +218,10 @@ func (cmd *CommandDocs) generateDocPage(
 
 var funcMap = template.FuncMap{
 	"formatParameterValueTable": formatParameterValueTable,
+	"escapeMDXText":             escapeMDXText,
+	"escapeMDXInline":           escapeMDXInline,
+	"escapeLinkDestination":     escapeLinkDestination,
+	"yamlString":                yamlString,
 }
 
 // formatParameterValue formats the value of a configuration parameter.

@@ -4,8 +4,8 @@
     "description": "",
     "created_at": "",
     "url": "https://github.com/ConduitIO/conduit",
-    "stargazer_count": 604,
-    "fork_count": 59,
+    "stargazer_count": 617,
+    "fork_count": 69,
     "releases": null
   },
   {
@@ -27,21 +27,21 @@
     "releases": null
   },
   {
+    "name_with_owner": "ConduitIO/conduit-registry-ui",
+    "description": "",
+    "created_at": "",
+    "url": "https://github.com/ConduitIO/conduit-registry-ui",
+    "stargazer_count": 0,
+    "fork_count": 0,
+    "releases": null
+  },
+  {
     "name_with_owner": "ConduitIO/conduit-site",
     "description": "",
     "created_at": "",
     "url": "https://github.com/ConduitIO/conduit-site",
     "stargazer_count": 1,
     "fork_count": 7,
-    "releases": null
-  },
-  {
-    "name_with_owner": "ConduitIO/conduitio.github.io",
-    "description": "",
-    "created_at": "",
-    "url": "https://github.com/ConduitIO/conduitio.github.io",
-    "stargazer_count": 0,
-    "fork_count": 0,
     "releases": null
   },
   {
@@ -108,15 +108,6 @@
     "releases": null
   },
   {
-    "name_with_owner": "ahamidi/conduit-connector-rockset",
-    "description": "",
-    "created_at": "",
-    "url": "https://github.com/ahamidi/conduit-connector-rockset",
-    "stargazer_count": 0,
-    "fork_count": 0,
-    "releases": null
-  },
-  {
     "name_with_owner": "ahamidi/conduit-connector-template",
     "description": "",
     "created_at": "",
@@ -157,15 +148,6 @@
     "description": "",
     "created_at": "",
     "url": "https://github.com/devarismeroxa/conduit-connector-influxdb",
-    "stargazer_count": 0,
-    "fork_count": 0,
-    "releases": null
-  },
-  {
-    "name_with_owner": "devarispbrown/conduit-connector-weaviate",
-    "description": "",
-    "created_at": "",
-    "url": "https://github.com/devarispbrown/conduit-connector-weaviate",
     "stargazer_count": 0,
     "fork_count": 0,
     "releases": null
