@@ -1,6 +1,6 @@
 :::note Built in to Conduit v0.23
 
-Conduit v0.23 bundles this connector at v0.25.2. Since v0.25.0 it has a Debezium output
+Conduit v0.23 bundles this connector at v0.26.0. Since v0.25.0 it has a Debezium output
 mode (the `debezium.*` settings, off by default, with the `debezium.encode`
 processor and the Kafka destination) that writes the change events Debezium
 Postgres writes; see
@@ -13,8 +13,9 @@ A source that sets `logrepl.import.debeziumOffset` is refused with
 before you set it: set without the conditions it lists, it can lose records
 silently.
 
-v0.25.2 stops at things earlier versions skipped or changed silently, so an
-existing pipeline can fail on its first start or at its next `TRUNCATE`:
+v0.25.2 and v0.26.0 stop at things earlier versions skipped or changed
+silently, so an existing pipeline can fail on its first start or at its next
+`TRUNCATE`:
 
 - A `TRUNCATE` stops the logical replication source with
   `postgres.source.truncate_refused`, and a publication that does not publish
@@ -27,8 +28,14 @@ existing pipeline can fail on its first start or at its next `TRUNCATE`:
   a standby a slot past the saved position, is refused
   (`postgres.source.slot_identity_unverified`,
   `postgres.source.slot_identity_unverifiable`).
+- A session whose `extra_float_digits` is not 3 after the connector set it (a
+  pooler that drops startup parameters, for example) stops the source with
+  `postgres.source.float_digits_unpinned` (v0.26.0). Earlier versions read
+  rounded floats in that case.
 
-Each fix is in the connector's
-[Upgrading to v0.25.2](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.25.2/README.md#upgrading-to-v0252).
+The v0.25.2 fixes are in the connector's
+[Upgrading to v0.25.2](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.26.0/README.md#upgrading-to-v0252),
+and the v0.26.0 change in its
+[v0.26.0 release notes](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.26.0/docs/releases/v0.26.0.md).
 
 :::
