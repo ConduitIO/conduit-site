@@ -1,0 +1,24 @@
+---
+slug: '2026-12-16-conduit-0-22-4-release'
+title: Conduit v0.22.4 release
+draft: false
+tags: [conduit, release, conduit-release]
+---
+
+[Conduit v0.22.4](https://github.com/ConduitIO/conduit/releases/tag/v0.22.4) is a patch release on the v0.22 line with two fixes: a pipeline whose Postgres source halts on a schema change now stays `degraded` instead of being restarted, and the Go toolchain and `x/net` move to versions that fix five reachable advisories. **If you run Postgres CDC pipelines, expose the HTTP API, or plan to roll back from v0.23.0, upgrade.**
+
+<!--truncate-->
+
+### A Postgres schema-drift halt waits for you
+
+The built-in Postgres source stops with `postgres.schema_drift.halt` when a captured table's shape changes, and treats the next restart as your approval of the change. Conduit's error recovery restarted the pipeline about two seconds later, so a dropped or retyped column was accepted with no operator. Now the pipeline goes `degraded` and stays there. Start it with `conduit pipelines start <id>` to approve the change; revert the DDL first to reject it.
+
+This matters most when you roll back from v0.23.0. The v0.22 line's Postgres connector does not recognize the schema hash v0.23.0's connector writes, so every captured table halts once at its first change after the rollback. On v0.22.3 the recovery approved each of those halts itself, along with any real DDL made while v0.23.0 ran. Roll back to v0.22.4, check the tables for DDL since the upgrade, then start each pipeline.
+
+### Toolchain
+
+Go 1.26.12 and `golang.org/x/net` v0.64.0 fix GO-2026-7037, GO-2026-7039, GO-2026-7049, GO-2026-7051 and GO-2026-7052, which `govulncheck` reports as reachable from Conduit. The binaries and the Docker image are built with them.
+
+v0.23.0 was released the same day and is the latest release. v0.22.4 is for those staying on, or rolling back to, the v0.22 line. Read the [full release notes](https://github.com/ConduitIO/conduit/blob/v0.22.4/docs/releases/v0.22.4.md).
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
