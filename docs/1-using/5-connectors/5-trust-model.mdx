@@ -86,6 +86,21 @@ un-anchored or overly-broad pattern (for example `^.*$`, which would collapse pi
 refused as `registry.identity_pattern_too_loose`, independent of whether index review caught it. "Verified" is always
 *derived* from a signature by the pinned identity plus valid provenance — it is never a hand-set field.
 
+### When a publisher's identity moves
+
+A pin names a repository and a workflow, so it moves when the connector's repository moves to another organization. The
+registry then replaces the pin for that name with the new identity. It does not accept both: one pattern that matched
+the old and the new organization would be exactly the kind of loose pin Conduit refuses, and the old identity is no
+longer trusted for that name.
+
+Versions signed by the old identity cannot verify under the new pin, so the registry yanks them and records, in the
+yank reason, the version to move to. This happened to `mongo` and `redis` when they moved from `conduitio-labs` to
+`ConduitIO` in December 2026: v0.3.1 of each was signed from the old organization and is yanked, and v0.4.0 is the first
+release of each published from `ConduitIO`. A fresh install resolves to a version that is not yanked. An install pinned to a
+yanked version is refused rather than installed unverified, which is the fail-closed behavior described below. The
+registry's CI checks every entry's pattern against the pin rules of the Conduit releases it supports, so a pin that a
+released Conduit would refuse is caught before the index is signed.
+
 ## Keyless signing and SLSA provenance
 
 Connector artifacts are signed with **cosign keyless signing** through Sigstore's Fulcio CA, using the publishing
