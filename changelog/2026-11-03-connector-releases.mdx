@@ -1,0 +1,52 @@
+---
+slug: '2026-11-03-connector-releases'
+title: 'Connector releases: November 3, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres]
+---
+
+Postgres v0.14.7, v0.18.1 and v0.20.0 fix a data-loss bug: the source snapshot in v0.14.0 to v0.14.6 and v0.15.0 to v0.19.0 never read rows whose snapshot key was 0 or negative, and logged nothing. A snapshot that already finished on an affected version is not repaired automatically; see the recovery steps below.
+
+<!--truncate-->
+
+### Postgres v0.14.7, v0.18.1, v0.20.0
+
+[v0.14.7](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.7) ·
+[v0.18.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.18.1) ·
+[v0.20.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.20.0) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+The same fix ships on three lines: v0.20.0, and backports v0.18.1 (v0.18 line) and v0.14.7 (v0.14 line).
+
+**What changed**
+- Fixed: the snapshot started every table at `key > 0`. Rows keyed 0 or below were never read, and because the replication slot only holds changes made after the snapshot, they were not delivered later either. Nothing was logged. (#458)
+- New snapshots have no lower bound and read every key.
+- A snapshot that was in progress on an affected version resumes by first reading the keys at or below zero, then continues where it stopped.
+- A pipeline that finished its snapshot on an affected version cannot be repaired automatically. On its first start under the fixed version, the connector checks each table for rows keyed 0 or below and, if it finds any, logs one warning with code `postgres.source.snapshot_low_keys_skipped`. The check runs once, with a 5 second lock and statement timeout, and never blocks startup.
+
+**Are you affected?** Only if a snapshotted table has rows whose key is 0 or negative. Tables keyed by a serial or identity column starting at 1 are not affected.
+
+**Upgrade steps**
+- Upgrade is automatic. Positions are rewritten in format version 5 on the first record.
+- Look for the `postgres.source.snapshot_low_keys_skipped` warning after the first start.
+- To recover a finished snapshot, re-snapshot the table (new pipeline or reset position), or touch the missed rows so CDC delivers them: `UPDATE t SET key = key WHERE key <= 0`. The connector README section "Rows keyed 0 or below (v0.14.0 to v0.19.0)" has the details.
+- On the v0.18 line, upgrade from v0.18.1 straight to v0.20.0 or later. v0.19.0 still has the bug.
+
+**Breaking or behaviour changes**
+- Rollback is safe: older versions read a version 5 position and ignore the new fields. A rollback brings the bug back.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version this release is built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Postgres v0.14.7 (`conduit-commons` v0.6.0, all four): Postgres v0.18.0; no v0.14.x release is fixed.
+
+Postgres is also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

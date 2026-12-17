@@ -1,0 +1,136 @@
+---
+slug: '2026-12-11-connector-releases'
+title: 'Connector releases: December 10 to December 11, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, mongo, redis, s3, kafka, pgvector]
+---
+
+Postgres v0.26.0, MongoDB v0.4.0, Redis v0.4.0, S3 v0.15.0, Kafka v0.21.0 and pgvector v0.2.0 were released. Postgres v0.26.0 fixes floats that CDC could deliver rounded without an error. MongoDB v0.4.0 and Redis v0.4.0 fix several data-loss and silent-change paths and are breaking: both refuse configurations that v0.3.x accepted, and neither can be rolled back safely. Read their upgrade steps first.
+
+<!--truncate-->
+
+### Postgres v0.26.0
+
+[v0.26.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.26.0) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**What changed**
+- Fixed: silent float rounding in the source (#521). When the session's `extra_float_digits` is 0, Postgres writes a `real` with 6 digits and a `double precision` with 15, and that text is not the stored value (`0.1 + 0.2` arrived as `0.3`). The default is 0 on Supabase's image and anywhere a server, database, role or pooler sets it. CDC always read that text, so any float in a CDC record could be rounded without an error. A snapshot did the same when the URL set `default_query_exec_mode=simple_protocol` or `exec`.
+- Every connection the source opens now starts with `extra_float_digits=3`, overriding the server, database, role and URL, and reads the setting back. Snapshots verify it again inside their transaction.
+
+**Upgrade steps**
+- Pipelines that reach Postgres directly, or through a session-mode pooler, need nothing else.
+- Records already delivered with rounded floats are not repaired. If a source ran at `extra_float_digits=0` (check with `SHOW extra_float_digits` on the replication role's session), re-snapshot the affected tables.
+
+**Breaking or behaviour changes**
+- New refusal: if the session still reports a value other than 3 after the connector set it, the source stops with `postgres.source.float_digits_unpinned`. This is a pooler that drops startup parameters and swallows `SET`. Connect directly or through a session-mode pooler, or run `ALTER ROLE <role> SET extra_float_digits = 3`.
+- Rolling back to v0.25.2 is safe for positions and state, but brings the rounding back.
+
+### MongoDB v0.4.0
+
+[v0.4.0](https://github.com/ConduitIO/conduit-connector-mongo/releases/tag/v0.4.0) ·
+[Connector page](/docs/using/connectors/list/mongo)
+
+This release is breaking. It is tagged from `ConduitIO/conduit-connector-mongo`, and v0.3.1 is withdrawn from the registry.
+
+**What changed**
+- Source: `replace` events (`replaceOne`, `findOneAndReplace`) are delivered as `update` records. They were dropped, so the target kept the old document.
+- Source: a dropped or renamed collection, or a dropped database, stops the source with `mongo.stream.invalidated`. It used to go silent. A change stream the server closes with no event stops with `mongo.stream.closed`, and a lost or rejected resume token with `mongo.resume.history_lost` or `mongo.resume.token_invalid`.
+- Source: with an `orderingField` that is not unique, the snapshot pages on `(orderingField, _id)`. It used to skip every document that shared the last value of a batch. A collection whose `orderingField` has missing, null or mixed-type values is refused with `mongo.snapshot.ordering_field_unusable`.
+- Source: an int64 beyond 2^53 is refused with `mongo.record.number_not_representable` unless `acceptInt64RoundedToDouble: true`.
+- Source: every record carries `mongo.objectIdFields`, which lists its ObjectID fields. The payload is unchanged.
+- Destination: an update of a missing document creates it, and a create replayed after a crash no longer fails with a duplicate key. Writes use `w: majority` unless the connection string sets `w`. Integers are stored as int64 (they were doubles).
+- Destination: only the fields listed in `mongo.objectIdFields` are converted back to ObjectIDs; a string that only looks like one is no longer rewritten.
+- The Go module is now `github.com/conduitio/conduit-connector-mongo`. Running the connector in a pipeline is not affected.
+
+**Upgrade steps**
+- Destination: set `updateMode`. There is no default, and the destination refuses to open with `mongo.destination.update_mode_required` until it is set. `replace` writes the record's document over the stored one (use it for whole documents, as the MongoDB source sends); `merge` sets only the fields the record carries, closest to v0.3.1.
+- Destination: set `objectIdCoercion`. There is no default (`mongo.destination.object_id_coercion_required`). `hexStrings` converts every 24-character hex string in a record without `mongo.objectIdFields` to an ObjectID, as v0.3.1 did; `none` keeps them strings. Use `hexStrings` for records from a v0.3.1 source.
+- Source: a position written by v0.3.1 is upgraded on resume. If the source cannot tell the cursor's type it stops with `mongo.position.ambiguous`, and you start the source with no position, which takes a new snapshot. The release notes give the procedure.
+- Azure CosmosDB for MongoDB: the source used to fall back to polling for inserts without saying so. It now stops with `mongo.cdc.unsupported`. To keep the fallback, set `polling.acceptMissedUpdatesDeletesAndLateInserts: true`; it never sees an update or a delete, and misses an insert that is not above the last one it read.
+
+**Breaking or behaviour changes**
+- Do not roll back to v0.3.1. It is not safe on v0.4.0's positions, records or configuration, and several of its failures are silent. If something is wrong with v0.4.0, stop the pipeline and fix forward.
+
+### Redis v0.4.0
+
+[v0.4.0](https://github.com/ConduitIO/conduit-connector-redis/releases/tag/v0.4.0) ·
+[Connector page](/docs/using/connectors/list/redis)
+
+Every breaking change in this release is fail-closed: a configuration or condition that used to lose or rewrite data now stops with a coded error. v0.3.1 was yanked from the connector registry on December 9, 2026; upgrade to v0.4.0.
+
+**What changed**
+- Fixed: in v0.3.0 and v0.3.1, when the source's connection dropped, it returned an empty record that became the stored position, and the next start replayed the stream from `0-0` (duplicates at the destination). It now stops with an error and resumes from the last acknowledged position. A stored position that is empty or `0-0`, or a destination holding duplicates from the start of the stream, means it happened. Upgrading does not repair duplicates already written. (#201)
+- `mode: pubsub`, also the default when `mode` is unset, refuses to start with `REDIS_PUBSUB_LOSS_NOT_ACCEPTED`. Pub/sub is at-most-once. Set `mode: stream`, or set `pubsub.allowMessageLoss: true`. (#202)
+- The stream source stops instead of skipping entries: `REDIS_STREAM_GAP` when entries were trimmed or deleted before it read them (#203); `REDIS_STREAM_MISSING` or `REDIS_STREAM_RESET` when the stream was deleted, recreated, evicted or restored (#204); `REDIS_STREAM_FAILOVER` or `REDIS_STREAM_FAILOVER_UNVERIFIABLE` after a failover or a replication ID change (#204). A standalone server restart that changes `master_replid` stops the source until `stream.allowFailover` is set.
+- The stream source stops with `REDIS_ENTRY_UNREPRESENTABLE` on entries it cannot turn into JSON exactly (repeated field names, bytes that are not UTF-8). It used to keep the last value and replace bytes. (#206)
+- The stream destination writes values exactly. Booleans change from `1`/`0` to `true`/`false`, and numbers are no longer rewritten. Nested objects, arrays, null, duplicate field names, invalid UTF-8 and delete records are refused with `REDIS_VALUE_UNSUPPORTED`; `stream.writeNestedAsJSON: true` writes objects, arrays and null as compact JSON. (#205)
+- The stream destination waits for `WAITAOF` after every batch before acknowledging it, and refuses a server without AOF (`REDIS_AOF_OFF`) or a replica (`REDIS_DESTINATION_IS_REPLICA`). It batches by default: `sdk.batch.size` 10000 and `sdk.batch.delay` 100ms. (#214, #215)
+- The Go module is now `github.com/conduitio/conduit-connector-redis`. The connector binary is unaffected.
+
+**Upgrade steps**
+- A position written by v0.3.x stops the first poll with `REDIS_STREAM_POSITION_UNVERIFIED`. Check that the server was not restored or failed over since the last ack, then set `stream.acceptUnverifiedUpgrade: true` once.
+- Unknown parameters are now rejected at Configure. A destination that sets `pollingPeriod` now fails; remove the key.
+- Enable `appendonly yes` (Redis 7.2 or later) for the stream destination, or set `stream.acceptUnsyncedWrites: true` to accept acknowledgement from memory.
+- Each refusal has an opt-in (`stream.allowGap`, `stream.allowReset`, `stream.allowFailover`, `stream.allowLossyValues`); the connector's CHANGELOG lists who is affected and what to do for each.
+
+**Breaking or behaviour changes**
+- Do not roll back to v0.3.0 or v0.3.1. Given a v0.4.0 position, v0.3.x can return an empty record and replay the whole stream from `0-0`.
+
+### S3 v0.15.0
+
+[v0.15.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.15.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- A store that silently ignores `If-None-Match` used to let the destination overwrite objects without a warning. With `conditionalWrites` on (the default), `Open` now writes a probe object `<prefix>/.conduit-probe/<uuid-v4>` twice and expects the second write to be refused, then deletes it. A store that ignores the header stops the pipeline with `s3.destination.conditional_writes_ignored`. (#1160)
+- New codes: `s3.destination.conditional_writes_ignored`, `s3.destination.conditional_probe_failed`, `s3.destination.reserved_key`.
+- The source skips exactly the probe key shape. The SDK acceptance suite v2 runs against MinIO. `conduit-connector-sdk` v0.18.2, `conduit-commons` v0.14.0 and AWS SDK patch bumps.
+
+**Upgrade steps**
+- Before upgrading, check that the destination's credentials can `PutObject` under `<prefix>/.conduit-probe/`. Otherwise `Open` fails with `s3.destination.conditional_probe_failed`. `s3:DeleteObject` there is optional; without it a small probe object stays and `s3.destination.probe_not_deleted` is logged.
+- `conditionalWrites: false` turns the probe off. Use it only for a store that rejects or ignores the header.
+- Rollback to v0.14.0 is safe: no position, record or key-format change.
+
+### Kafka v0.21.0
+
+[v0.21.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.21.0) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+Kafka headers now cross the connector intact. This changes what the source emits and what the destination writes.
+
+**What changed**
+- The destination writes headers outside mirror mode. Until v0.20.1 a non-mirror destination dropped every header the source emitted. (#381)
+- The source always emits `kafka.headers`, the ordered list of every header, keeping repeated keys, binary keys and values, and null apart from empty. Before, a repeated key collapsed to its last value and a null value became empty. The `kafka.header.<name>` entries are unchanged. (#383)
+- With `emitMirrorMetadata` on, every header now has a per-key entry: `kafka.headerb64.<name>` for a value that is not valid UTF-8, and `kafka.headerkey.<key>` for a key that is not. `kafka.headers.marker` is now version 2; version 1 is still read. The `KAFKA_LEGACY_HEADER_OMITTED` warning and its metric are removed. (#385)
+- New codes `KAFKA_HEADERS_CONFLICT` and `KAFKA_HEADERS_MARKER_INVALID`. Under `allowLossyHeaders`, a header in two namespaces now reports `KAFKA_HEADERS_CONFLICT` instead of `KAFKA_HEADERS_INVALID`; update alerts keyed on the old code. (#386)
+- Dependency updates: `conduit-commons` v0.14.0, `prometheus/client_golang` v1.25.0, `franz-go/pkg/kmsg` v1.15.3.
+
+**Upgrade steps**
+- Upgrade source and destination together where you can. A v0.20.1 destination writes no headers outside mirror mode, as before.
+- Tell consumers of destination topics that headers now arrive. There is no opt-out option: to send no headers, remove `kafka.header.*`, `kafka.headers` and `kafka.headers.marker` with a processor.
+- Check pipelines whose processors edit `kafka.header.<name>` while `kafka.headers` is present. Editing both, or deleting `kafka.headers` while the marker is present, now fails the record with `KAFKA_HEADERS_CONFLICT`.
+- Header metadata grows to about 2.4 to 2.7 times its previous size. Check topics near `max.message.bytes`: a record can now be rejected by the broker, with a produce error.
+- Rolling back stops headers being written outside mirror mode. No position or state is affected.
+
+### pgvector v0.2.0
+
+[v0.2.0](https://github.com/ConduitIO/conduit-connector-pgvector/releases/tag/v0.2.0) ·
+[Connector page](/docs/using/connectors/list/pgvector)
+
+**What changed**
+- Stale chunks are swept, on by default. When a document shrinks, the destination deletes the chunks the new version no longer has, in the same transaction as the upserts. Before, chunks 7 to 9 of a document edited from 10 chunks down to 7 stayed in the table. (#42)
+- A vector with a NaN or infinite element is refused per record with `ai.vector_not_finite` before anything is written. It used to fail the whole batch inside Postgres.
+- New `textColumn` (off by default) and `textField` (default `text`) store the chunk text next to its vector.
+- New refusals: `pgvector.chunk_index_column_missing`, `pgvector.legacy_rows_unindexed`, `ai.vector_missing_chunk_count`, `ai.vector_invalid_chunk_metadata`, `pgvector.text_column_missing`, `pgvector.missing_text_field`.
+- Built with Go 1.26.11 for GO-2026-6859; `conduit-connector-sdk` v0.18.2.
+
+**Upgrade steps**
+- Upgrade the `ai.chunk` processor to v0.2.0 first. The connector refuses records without `ai.chunk.count`.
+- On every vector table, add the column: `ALTER TABLE <table> ADD COLUMN IF NOT EXISTS chunk_index int;`.
+- If the table has rows written by v0.1.x, `Open` fails with `pgvector.legacy_rows_unindexed` and prints a backfill `UPDATE`. Run it with the pipeline stopped, then restart.
+- `sweep.allowStale: true` turns off the sweep and its checks, for pipelines that cannot upgrade `ai.chunk` yet.
+- Rollback: reinstall v0.1.1. It ignores the new column.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

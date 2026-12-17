@@ -1,0 +1,77 @@
+---
+slug: '2026-12-16-connector-releases'
+title: 'Connector releases: December 14 to December 16, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, http, s3, syslog]
+---
+
+HTTP v0.6.0, v0.7.0 and v0.7.1, S3 v0.16.0 and the new Syslog connector v0.1.0 were released. HTTP v0.6.0 changes what the destination counts as delivered and adds retries, a request timeout and an `Idempotency-Key` header by default; check the behaviour changes before upgrading. S3 v0.16.0 adds object readers and an SQS notification mode, and changes nothing for pipelines that do not set the new settings.
+
+<!--truncate-->
+
+### HTTP v0.6.0, v0.7.0
+
+[v0.6.0](https://github.com/ConduitIO/conduit-connector-http/releases/tag/v0.6.0) ·
+[v0.7.0](https://github.com/ConduitIO/conduit-connector-http/releases/tag/v0.7.0) ·
+[Connector page](/docs/using/connectors/list/http)
+
+**What changed**
+- v0.6.0: the destination's delivery is bounded, classified and idempotent (#108). 408, 425, 429, 500, 502, 503 and 504 are retried (`maxRetries` 5, `retryBudget` 60 s, `Retry-After` honored). Other 4xx are refused with `http.destination.rejected`. A request times out after `requestTimeout`, default 30 s. POST and PATCH carry `Idempotency-Key: <connector id>:<hex sha256(position)>`, with the same value on every retry.
+- v0.6.0: the source has a new `mode: webhook`, in which the HTTP response to the sender is the ack (#107). It supports bearer, basic and mTLS authentication, HMAC verification, and sender profiles `stripe`, `standard` and `custom`. The `github` and `slack` profiles are refused when the source opens. The default stays `mode: poll`, and the polling code path is unchanged.
+- v0.7.0: the destination has a preset framework and a `splunk-hec` preset (#114). With `splunk.ack: indexer`, the default, a record counts as written only when Splunk's indexer acknowledgement for its request polls `true`. `splunk.ack: accepted` is the opt-in for acceptance without indexer acknowledgement, and logs a warning at Open. With `accepted`, records can be lost if Splunk fails before indexing them. Indexer acknowledgement needs Splunk Enterprise with `useACK`; Splunk Cloud's HEC needs `accepted`.
+- v0.6.0 is built with Go 1.26.11 and updated `x/net`, `x/crypto` and `grpc` (#110). v0.7.0 publishes signed releases to the connector registry (#115).
+
+**Upgrade steps**
+- If a receiver answers with a 2xx other than 200, 201 or 204, list it in `acceptStatus` (for example `acceptStatus: 202`).
+- If a receiver redirects, point `url` at the final location, or set `followRedirects: true` for same-host redirects.
+- If a receiver rejects unknown headers, set `idempotencyKeyEnabled: false` or rename the header with `idempotencyHeader`. With the key off, a POST or PATCH with an unknown outcome is not retried.
+- Raise `requestTimeout` if a receiver is legitimately slower than 30 s. `maxRetries: 0` restores a single attempt.
+
+**Breaking or behaviour changes**
+- Only 200, 201 and 204 count as delivered. Other 2xx fail with `http.destination.unexpected_2xx` and 3xx with `http.destination.redirect`. Before, any status below 400 counted. `legacyStatusHandling: true` restores the old status handling for two minor releases and logs a warning at Open. It does not restore the missing timeout or a host chosen by the URL template.
+- Redirects are no longer followed by default; with `followRedirects` only to the configured scheme, host and port.
+- The URL template can no longer choose the host: scheme, host and port must be literal (`http.destination.host_templated`, `http.destination.host_changed`). Cloud metadata addresses are refused with `http.destination.metadata_endpoint_refused`.
+- A failing receiver is now hit up to six times per record, and a write can block for up to the retry budget.
+
+### S3 v0.16.0
+
+[v0.16.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.16.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+Nothing changes for an existing pipeline that does not set the new settings: listing mode, its positions and the default one-record-per-object reader behave as in v0.15.0.
+
+**What changed**
+- Readers split objects into records: `reader.format` can be `object` (default, as before), `jsonl`, `cloudtrail` or `parquet`, with `reader.compression: gzip` for the first three. Records are keyed `<object key>#<index>`. An object is decoded to its end before its first record is emitted; one that does not decode stops the source with `s3.reader.<format>_failed` and is never skipped. Positions resume inside an object. (#1172, #1174, #1176, #1177)
+- `mode: notifications` reads `ObjectCreated` and `ObjectRemoved` events from an SQS queue, fed by S3 directly, through SNS or through EventBridge. A periodic reconciliation pass lists the bucket from a committed watermark and delivers every object no notification delivered. A message is deleted only after every record of every object it names is acknowledged. (#1178, #1181, #1182)
+- The destination can write typed Parquet columns from the record's payload schema (`format.parquet.typed: true`) and `compression: zstd` for Parquet. A value that does not fit its column fails the record. (#1175)
+- The plugin binary grows from 34.8 MB to 56.8 MB (linux/amd64), mostly from Apache Arrow Go.
+- A CI gate checks that each data-path guard is needed by a test (#1173). AWS SDK, `smithy-go` and `iskorotkov/avro/v2` updates.
+
+**Upgrade steps**
+- Upgrading needs no change.
+- To split objects, set `reader.format`. Records change shape, so check what downstream expects first. With a reader, a destination that upserts or deletes by key keeps records of deleted or shrunk objects (README, "Stale records downstream").
+- Notification mode needs one pipeline per queue, static keys (`aws.accessKeyId`, `aws.secretAccessKey`), a versioned bucket unless `notifications.objectsImmutable: true`, and the SQS, S3 and routing permissions listed in [`docs/releases/v0.16.0.md`](https://github.com/ConduitIO/conduit-connector-s3/blob/v0.16.0/docs/releases/v0.16.0.md) in the connector repository. Set `mode: notifications`, `notifications.queueURL`, `notifications.envelope` and `reconcile.producer: other`.
+- An existing listing pipeline cannot switch to notification mode in place: `Open` refuses with `s3.source.mode_switch_requires_reset`. Reset the position; objects already delivered are delivered again. The reset is required because listing mode can miss objects that become visible late ([#1183](https://github.com/ConduitIO/conduit-connector-s3/issues/1183), still open); notification mode does not inherit that gap.
+
+**Breaking or behaviour changes**
+- Rollback to v0.15.0 is clean for listing mode with the default reader. A position inside an object (with a reader) and every notification-mode position are refused by v0.15.0 with `s3.source.position_invalid`; remove the new settings and reset the position. Remove `format.parquet.typed` and `compression: zstd` from destinations before rolling back.
+
+### Syslog v0.1.0
+
+[v0.1.0](https://github.com/ConduitIO/conduit-connector-syslog/releases/tag/v0.1.0) ·
+[Connector page](/docs/using/connectors/list/syslog)
+
+A new connector: a syslog source. (#8)
+
+**What changed**
+- Listeners for RELP, TCP (RFC 6587), TLS (RFC 5425) and UDP (RFC 5426). Parsers for RFC 5424, RFC 3164 and raw, with octet-counting and non-transparent framing.
+- RELP sends the response for a message only when the record is acknowledged, so a Conduit crash or network break loses nothing. A restart of the sender still loses its unacknowledged window (up to its `windowSize` messages) with every queue type. TCP and TLS lose every record read and not yet acknowledged on a Conduit crash; UDP can lose any datagram without a trace.
+- No transport opens until its configuration names what it can lose: RELP needs `transport.allowSenderWindowLoss: true` (refusal `syslog.relp_window_unprotected`) and a `sender.profile` (refusal `syslog.sender_required`); TCP, TLS and UDP need `transport.allowUnacknowledged: true` (refusal `syslog.transport_unacknowledged`); UDP is refused off Linux (`syslog.udp_overflow_unobservable`); non-transparent framing needs `framing.allowNonTransparent: true` (`syslog.framing_ambiguous`). The connector README has a table of what each transport loses, and when.
+- Sender profiles: `rsyslog-disk-queue` admits only a pure disk queue; disk-assisted and memory queues are refused with `syslog.sender_cannot_replay`.
+
+### Dependency and CI releases
+
+- [HTTP v0.7.1](https://github.com/ConduitIO/conduit-connector-http/releases/tag/v0.7.1): stamps the version into the registry build, because v0.7.0's signed registry binary reported its version as `(devel)` (#117); no code change.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

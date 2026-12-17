@@ -1,0 +1,50 @@
+---
+slug: '2026-12-02-connector-releases'
+title: 'Connector releases: November 29 to December 2, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, kafka]
+---
+
+Postgres v0.21.2 to v0.24.1 and Kafka v0.18.0 were released. Postgres v0.24.0 writes position format version 6: rolling back to v0.15.0 to v0.23.1 afterwards halts every table once with `postgres.schema_drift.halt`. Both connectors' destinations now batch by default.
+
+<!--truncate-->
+
+### Postgres v0.21.2, v0.22.0, v0.23.0, v0.23.1, v0.24.0, v0.24.1
+
+[v0.21.2](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.21.2) ·
+[v0.22.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.22.0) ·
+[v0.23.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.23.0) ·
+[v0.23.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.23.1) ·
+[v0.24.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.24.0) ·
+[v0.24.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.24.1) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**What changed**
+- v0.23.1: deleting a pipeline with `logrepl.autoCleanup` on could fail with "replication slot ... is active" and leave the slot behind, holding WAL on the source database. Cleanup now waits up to 10 s for the slot to become inactive, then drops it. If the slot is still held, its state cannot be read, or the caller cancels, the slot is not dropped and Cleanup returns an error naming the slot and the process last seen holding it. The publication is still dropped. (#487, #488)
+- v0.24.0: the position keeps one short schema hash per table (position version 6), so it no longer grows with the number of shapes a table has been through. (#482, #492)
+- v0.24.0: Teardown no longer waits until its context expires when a flush is blocked on a full batch channel. (#481, #490)
+- v0.24.1: a failed CDC iterator start no longer leaves its flush timer goroutine running. (#494)
+- v0.23.0: CDC reads up to 8192 records at a time when `sdk.batch.size` is unset (was 1000). A stream of 1,000 to 8,192 records/s can wait up to about 1 s longer for its batch. Memory grows with the number of captured tables, up to about 230 MB per pipeline at 50 tables, until #482 is fixed. Set `sdk.batch.size: 1000` to get the previous behaviour back. (#480)
+- v0.22.0: the destination batches by default, with `sdk.batch.size: 1000` and `sdk.batch.delay: 100ms`. Before, it received one record per Write. (#477)
+- Performance work on the source read and ack paths: Avro schemas are registered once per unchanged relation instead of per record (v0.21.2, #474), Ack no longer re-parses the position (v0.21.2, #475) or decodes its schema history (v0.23.0, #483), and the CDC read loop does less work per record (v0.24.1, #495).
+
+**Upgrade steps**
+- Upgrades are automatic. v0.21.2 to v0.23.1 do not change the position format. v0.24.0 converts version 5 positions on resume.
+
+**Breaking or behaviour changes**
+- After running v0.24.0 or later, a rollback to v0.15.0 to v0.23.1 halts every table with `postgres.schema_drift.halt` at its first insert, update or delete, with no DDL, under `halt` and `evolve`. The message says the table "changed while the connector was not running". Approve with one restart per table, or upgrade again. v0.14.x is not affected. The connector's runbook `docs/operations/postgres-schema-drift-halt.md` covers this.
+- If your pipeline sets `sdk.batch.size` or `sdk.batch.delay` on the destination, those values still apply; the new defaults only apply when they are unset.
+
+### Kafka v0.18.0
+
+[v0.18.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.18.0) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+**What changed**
+- Built with Go 1.26.11, which carries the fix for GO-2026-6859 in `net/http`. (#344)
+- The source reads in batches (ReadN): one broker fetch becomes one batch instead of one `Read` call per record. Its `sdk.batch.size` default rises from 100 to 1000; `sdk.batch.delay` stays at `0`. (#349)
+- The destination batches by default, with `sdk.batch.size: 1000` and `sdk.batch.delay: 100ms`. Before, it received one record per Write and produced each one synchronously. (#351)
+- Dependency updates: `goccy/go-json` 0.12.0, `conduit-commons` 0.13.1, `franz-go/pkg/kmsg` 1.15.1.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

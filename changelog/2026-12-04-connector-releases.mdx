@@ -1,0 +1,75 @@
+---
+slug: '2026-12-04-connector-releases'
+title: 'Connector releases: December 4, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, kafka, mysql, nats]
+---
+
+Kafka v0.18.1, MySQL v0.7.0 and NATS JetStream v0.4.0 were released. Kafka v0.18.1 fixes a data-loss bug in the destination's mirror mode; if you run a destination with `mirror=true`, upgrade. MySQL v0.7.0 fixes four ways the source could skip, duplicate or silently change records, and NATS JetStream v0.4.0 rewrites the source to stop skipping records after a redelivery. Both refuse setups the previous versions accepted.
+
+<!--truncate-->
+
+### Kafka v0.18.1
+
+[v0.18.1](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.18.1) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+**What changed**
+- Fixed: a mirror destination could ack records that were never written (#357, fixed in #356). From v0.14.0 through v0.18.0, if a record in a batch failed before it was produced, `produceMirror` reported that record's index as the number of records written. The SDK then acknowledged every earlier record in the batch, including records that had not reached the broker. If your pipeline's DLQ tolerates nacks, those records could be lost. Non-mirror writes are not affected.
+- `github.com/twmb/franz-go/pkg/kmsg` bumped from 1.15.1 to 1.15.2 (#353).
+
+**Who is affected**
+- Destinations with `mirror=true`, connector v0.14.0 through v0.18.0, writing batches of more than one record.
+- Conduit releases that bundle an affected version: v0.21.0 to v0.21.2 (connector v0.16.0) and v0.22.0 to v0.22.4 (connector v0.17.0). Conduit v0.23.0 is the first release that bundles a fixed connector.
+
+**Upgrade steps**
+- Upgrade to v0.18.1. If you cannot upgrade yet, issue #357 in the connector repository has the workaround. Read it all the way through: the first version posted there was incomplete.
+
+### MySQL v0.7.0
+
+[v0.7.0](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.7.0) ·
+[Connector page](/docs/using/connectors/list/mysql)
+
+**What changed**
+- Fixed: a position read from a different server is refused (#262; #220, #240). After a failover, a restore or a reconnect to another host, the source used to resume from a binlog position recorded on the old server and could skip or replay events. Every binlog connection is now checked against the server identity stored in the position, and a mismatch stops the source with a coded error. A dropped binlog stream (`mysql.cdc.stream_lost`) now stops the source.
+- Fixed: a backup restore that keeps the server UUID is refused (#268; #266). Each CDC position records the binlog event it ends at, and on start the source checks that this event is still there. If the history was rewritten, it refuses with `mysql.cdc.position_event_mismatch`. This works with `gtid_mode` on and off.
+- Fixed: snapshot chunks are re-checked against the table's key (#263; #209, #210). If the key definition changed during a chunk's SELECT, the chunk is discarded and the snapshot stops with a coded error. BIT, ENUM and SET key columns are paged by their numeric value.
+- Fixed: NULL and DECIMAL are delivered faithfully in strict mode (#265; #191).
+- New `types.mode`. `strict` delivers `NULL` as null (nullable schema unions), DECIMAL and NUMERIC as their exact digits (a string, by default), and unsigned BIGINT without overflow. ENUM and SET arrive as their labels from snapshot and CDC. The mode is stamped into every position; the README documents how to switch (`types.acceptChangeFrom`).
+
+**Upgrade steps**
+- MySQL 8.0.1 or later is required. Earlier servers are refused with `mysql.server.version_unsupported`. Stay on v0.6.0 if you cannot upgrade the server.
+- MariaDB is refused by default with `mysql.server.identity_unavailable`, because it has no `@@server_uuid`. `cdc.allowUnverifiedServer=true` lets it run, but the source can then silently skip events after a backup restore.
+- Snapshots need the RELOAD privilege. A fresh snapshot runs `FLUSH NO_WRITE_TO_BINLOG BINARY LOGS`; without the privilege it fails closed.
+- Existing pipelines stay in `legacy` mode, with the same value shapes as v0.6.0, until you opt in. A new pipeline with no `types.mode` runs as `legacy` and logs a warning. The next release will refuse it, so set `types.mode=strict`.
+
+**Breaking or behaviour changes**
+- ENUM and SET columns used to stop the CDC stream with an encoding error. They now arrive as labels, in `legacy` mode too.
+- There is no downgrade path for strict pipelines: v0.6.0 refuses their positions (`position version unsupported`). Legacy positions remain readable by v0.6.0.
+- One accepted residual remains: a restored history whose transaction commits at the same binlog offset in the same microsecond as the stored anchor would pass the check. A restore cannot produce this, and no check can be finer than the server's commit clock; accepted in writing by DeVaris on #268.
+
+### NATS JetStream v0.4.0
+
+[v0.4.0](https://github.com/ConduitIO/conduit-connector-nats-jetstream/releases/tag/v0.4.0) ·
+[Connector page](/docs/using/connectors/list/nats)
+
+**What changed**
+- The source is rewritten. The v0.3.x source stored a consumer sequence and resumed with it as a stream sequence, which could skip records after a redelivery. The destination is unchanged.
+- Conduit's stored position is now the only state. Each start creates an ephemeral `AckNone` consumer, and acks are not sent to NATS. A restart, including after `kill -9`, delivers every record after the stored position again, in stream order: duplicates are possible, skips are not.
+- At start and on every fetch, before returning any record, the source checks that the stream is still the history it read and that no message of the subject above its verified frontier was removed unread. If it cannot prove that, it stops with a coded error.
+- New `fetchBatchSize` setting, default 1000 (was a fixed 100).
+- Restore, delete and create advisories for the stream stop a running source with `nats.stream.admin_event`. This is best effort: advisories are delivered at most once.
+- Deprecated: `durable` (now used only for the upgrade), `ackPolicy`, `deliverSubject` and `bufferSize`. They are accepted and ignored, and will be removed no earlier than two minor releases from now.
+
+**Upgrade steps**
+- Before upgrading, check that the stream uses limits retention, is not a mirror or sourced stream, and runs on NATS 2.9.0 or newer. Otherwise the pipeline will not start.
+- v0.3.2 positions are converted on the first start. If v0.3.2 left its durable consumer behind and its ack floor matches the position, the conversion is exact. Otherwise `legacyPosition` decides: `fail` (default) stops with `nats.position.legacy`; `replay` re-reads the stream from its first message (duplicates), and stops with `nats.position.legacy_history_gone` if retention already removed the start of the stream; `replayRetained` re-reads from the first message still in the stream, accepting that removed messages are not delivered.
+- To roll back, reset the pipeline's position and choose where v0.3.2 starts. v0.3.2 refuses the new positions and stops with `parse position`.
+
+**Breaking or behaviour changes**
+- Refused at start: interest and work-queue retention (`nats.stream.retention_unsupported`), mirrors and sourced streams (`nats.stream.mirror_unsupported`), NATS servers older than 2.9.0 (`nats.server_unsupported`), per-subject limits that discard old messages (`nats.stream.per_subject_limits_unsupported`), a subject the stream does not store (`nats.stream.subject_not_bound`), and `ackPolicy` other than `explicit` (`nats.config.unsupported`). The release notes give a safe alternative for each.
+- On a stream with `MaxAge` and several subjects, a subject that stays quiet longer than `MaxAge` while the pipeline is stopped makes the next start stop with `nats.position.unverifiable`. The error prints a one-shot token; after checking the stream was not restored, purged or recreated, set `acceptFrontier` to the token exactly, restart, and remove it once the pipeline has read past it.
+- **Unfixed gap (accepted 2026-12-03; no later release changes it):** restoring the stream from a snapshot that lacks messages the source has not read yet destroys those messages for every reader. The source cannot detect it, whether the pipeline is stopped or running; restore advisories catch some restores while it runs, at most once. If you restore a stream a pipeline reads: stop the pipeline, note its position and the stream's last sequence, restore, compare them, and re-publish or re-read any messages above the snapshot's last sequence. The README section "Restore risk and restore procedure" has the steps.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
