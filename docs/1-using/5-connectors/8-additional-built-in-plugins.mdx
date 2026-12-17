@@ -93,12 +93,12 @@ included in the build by listing all the connector plugins as built-in:
 +---------------------------+----------------------------------------------------------------------+
 |           NAME            |                               SUMMARY                                |
 +---------------------------+----------------------------------------------------------------------+
-| builtin:file@v0.10.0      | A file source and destination plugin for Conduit.                    |
-| builtin:generator@v0.10.0 | A plugin capable of generating dummy records (in different formats). |
-| builtin:kafka@v0.12.0     | A Kafka source and destination plugin for Conduit, written in Go.    |
-| builtin:log@v0.7.0        | A destination connector that logs all incoming records.              |
-| builtin:postgres@v0.11.0  | Conduit connector for PostgreSQL                                     |
-| builtin:s3@v0.9.0         | An S3 source and destination plugin for Conduit, written in Go.      |
+| builtin:file@v0.14.0      | A file source and destination plugin for Conduit.                    |
+| builtin:generator@v0.11.0 | A plugin capable of generating dummy records (in different formats). |
+| builtin:kafka@v0.21.0     | A Kafka source and destination plugin for Conduit, written in Go.    |
+| builtin:log@v0.9.0        | A destination connector that logs all incoming records.              |
+| builtin:postgres@v0.26.0  | Conduit connector for PostgreSQL                                     |
+| builtin:s3@v0.15.0        | An S3 source and destination plugin for Conduit, written in Go.      |
 | builtin:snowflake@v0.4.0  | An Snowflake source plugin for Conduit, written in Go.               |
 +---------------------------+----------------------------------------------------------------------+
 ```
@@ -107,13 +107,13 @@ included in the build by listing all the connector plugins as built-in:
 
 ```shell
 curl localhost:8080/v1/connectors/plugins | jq '.[].name'
-"builtin:kafka@v0.12.0"
-"builtin:log@v0.7.0"
-"builtin:postgres@v0.11.0"
-"builtin:s3@v0.9.0"
-"builtin:snowflake@v.4.0"
-"builtin:file@v0.10.0"
-"builtin:generator@v0.10.0"
+"builtin:s3@v0.15.0"
+"builtin:snowflake@v0.4.0"
+"builtin:file@v0.14.0"
+"builtin:generator@v0.11.0"
+"builtin:kafka@v0.21.0"
+"builtin:log@v0.9.0"
+"builtin:postgres@v0.26.0"
 ```
 
 ## Next steps
