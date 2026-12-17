@@ -1,0 +1,151 @@
+---
+slug: '2026-10-20-connector-releases'
+title: 'Connector releases: October 19 to October 20, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, s3, postgres, mysql, kafka, elasticsearch, generator]
+---
+
+New releases of the S3, Postgres, MySQL, Kafka, Elasticsearch and Generator connectors. **S3 v0.11.0 and v0.11.1 can drop records when the source resumes, and Postgres v0.17.0 and v0.17.1 can store wrong values behind PgBouncer after a column type change**: upgrade to S3 v0.11.2 and Postgres v0.17.2, and check the data written while the affected versions ran.
+
+<!--truncate-->
+
+### S3 v0.11.0, v0.11.1, v0.11.2
+
+[v0.11.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.11.0) ·
+[v0.11.1](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.11.1) ·
+[v0.11.2](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.11.2) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+Security advisory: [GHSA-gxm3-5pgq-2p8v](https://github.com/ConduitIO/conduit-connector-s3/security/advisories/GHSA-gxm3-5pgq-2p8v).
+
+**Do not run v0.11.0 or v0.11.1. They can drop records when the source resumes (change capture). v0.11.2 fixes this.**
+
+Affected: change capture with a large backlog of settled objects (more than `cdc.maxSettledBytesPerPoll` in one poll), which happens when catching up after downtime and in the first polls after a big snapshot; and multipart uploads that start in the same second as another multipart object or upload of the same key, with `cdc.multipartHold: true` (the default). If you ran v0.11.0 or v0.11.1 in either situation, compare the bucket with the destination for objects modified since you upgraded.
+
+**What changed**
+- v0.11.0: the source resumes exactly from its position, in the snapshot and in change capture, so acknowledged objects are not delivered again after a restart. Positions use a new format (v2). Positions from earlier versions are upgraded once; a v1 snapshot position restarts the snapshot once and logs `s3.source.position_upgraded`.
+- v0.11.0: new source settings `cdc.maxEarlyObjects` (default 16384), `cdc.maxSettledBytesPerPoll`, `cdc.multipartHold`, `cdc.maxTrackedUploads` and `cdc.maxPendingUploadAge`.
+- v0.11.0: the destination no longer overwrites objects. Object keys were `<UnixNano>.<ext>` under the prefix, so two writers on the same bucket and prefix that wrote in the same clock tick got the same key, and the second write replaced an object whose records were already acknowledged. Keys are now `<UnixNano>-<writer id>-<counter>.<ext>`, and `PutObject` sends `If-None-Match: *` (setting `conditionalWrites`, default `true`), so a collision fails the write with `s3.destination.key_exists` instead of overwriting.
+- v0.11.0: when `aws.accessKeyId` and `aws.secretAccessKey` are both unset, the source and destination can use the AWS SDK default credential chain (environment, shared config/SSO, web identity, ECS and EC2 roles), if the Conduit operator policy allows ambient credentials. Without that policy the fallback is denied. Static keys work as before.
+- v0.11.1: the destination batches records into one object per batch by default: `sdk.batch.size` 1000 and `sdk.batch.delay` 1s. Set `sdk.batch.size` to 0 to write one object per record again.
+- v0.11.2: fixed the record loss above. A large backlog of settled objects could make the source skip some of them permanently, and a same-second multipart upload could lose that key's final version (AWS) or redeliver a version on every poll (MinIO).
+- v0.11.2: an upload that completes between the source's two listings is no longer delivered twice.
+
+**Upgrade steps**
+- Upgrade to v0.11.2. No configuration or position format change from v0.11.0 or v0.11.1; their positions resume.
+- From v0.10.x or earlier: the source now lists in-progress multipart uploads and object versions. Give the connector's credentials permission for both (`s3:ListBucketVersions` for versions), or set `cdc.multipartHold: false` to skip the uploads listing, which logs a warning.
+- Anything that parses destination object names must accept the new key format. Existing objects keep their names.
+
+**Breaking or behaviour changes**
+- The source refuses to open on S3 Express directory buckets and on stores without `ListObjectVersions` (`s3.source.store_unsupported`), and when the uploads listing is denied (`s3.source.multipart_listing_denied`).
+- A store that does not support conditional writes fails destination writes with `s3.destination.conditional_writes_unsupported`, which names the setting.
+- `lookbackPeriod`: 0 is accepted but can lose records, 1s to 29s is deprecated and logs `s3.source.lookback_short`, 30s to 24h is supported.
+- v0.11.2: a same-second upload now holds back settling (log code `s3.source.cut_held_same_second`, a warning every 15 minutes after the first 15) until it completes or reaches `cdc.maxPendingUploadAge`; after that it is tracked, not dropped. Older uploads that share their second with nothing are logged at error level as `s3.source.stale_upload_ignored`: abort them or add an `AbortIncompleteMultipartUpload` lifecycle rule.
+- v0.11.2 known remaining risk, duplicates only: a multipart upload that completes while a poll runs can be delivered twice if the source is killed right after that record, and a position written by v0.11.0 to v0.11.2 that tracks an upload which ends while the source is stopped can deliver an earlier object of the same key once more.
+
+### Postgres v0.14.5, v0.17.0, v0.17.1, v0.17.2
+
+[v0.14.5](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.5) ·
+[v0.17.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.17.0) ·
+[v0.17.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.17.1) ·
+[v0.17.2](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.17.2) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+Security advisory: [GHSA-rcwq-pcpp-gx9v](https://github.com/ConduitIO/conduit-connector-postgres/security/advisories/GHSA-rcwq-pcpp-gx9v).
+
+**Behind PgBouncer, v0.17.0 and v0.17.1 can store wrong values after a column type change. Upgrade to v0.17.2.** Those versions use cached prepared statements by default. Behind PgBouncer with `max_prepared_statements` above 0, or another pooler that shares prepared statements between clients, a destination that connects after `ALTER TABLE ... ALTER COLUMN ... TYPE` can reuse a statement another client prepared before the change. Postgres then converts the values to the new type without an error (5/2 stored as 3, 5.5 stored as 5) and the records are acknowledged. Direct connections are not affected.
+
+If a destination wrote through PgBouncer or another statement-sharing pooler while v0.17.0 or v0.17.1 ran, list the column type changes on its tables in that time and compare the rows written after each change with the source. Look for numbers rounded or truncated to the new type. Until you can upgrade, add `default_query_exec_mode=describe_exec` to the destination's `url`.
+
+**What changed**
+- v0.17.0: the destination's default query mode became `cache_statement`, with a per-table check that throws the statement cache away when the table's columns change. That check only covers the destination's own statements, which is why it fails behind a pooler that shares them.
+- v0.17.0: the upsert and delete SQL is built once per record shape instead of once per record.
+- v0.17.1: the CDC source reads in batches of 1000 records when `sdk.batch.size` is unset. Explicit values are kept. The snapshot fetch size is unchanged.
+- v0.17.2: the default query mode is `describe_exec` again: every statement is described before it runs, so it always uses the current column types. `cache_statement` and `cache_describe` are still available and still checked; only use them on a direct connection or behind a pooler that does not share prepared statements.
+- v0.17.2: a failed batch no longer wedges the destination. When a value failed to encode partway through a batch, every later write failed until the pipeline restarted. The destination now reconnects with an empty statement cache and retries the batch once. Nothing of such a batch was committed.
+- v0.17.2: lost or duplicate prepared statements (SQLSTATE 26000 or 42P05, seen behind PgBouncer with `max_prepared_statements=0` in the cached modes) are retried.
+- v0.17.2: a `default_query_exec_mode` set in a service file (`service=` or `PGSERVICE`) is respected; the destination used to replace it.
+- v0.17.2: a missing table fails with `postgres.destination.table_not_found`, and running out of retries while the schema keeps changing fails with `postgres.destination.schema_churn`.
+- v0.14.5, for the v0.14.x line that Conduit v0.20.x bundles: fixed values converted without an error after a column type change on a running pipeline (#367). A value such as 2.5 written to a column that had become `integer` was stored as 3; now the write fails and is not acknowledged.
+
+**Upgrade steps**
+- v0.17.2 is a drop-in upgrade from v0.17.0 or v0.17.1: no configuration or position change.
+- If you set `default_query_exec_mode=cache_statement` or `cache_describe` yourself, v0.17.2 keeps it. Remove it behind PgBouncer.
+- On v0.14.x, upgrade to v0.14.5. Newer users should run v0.17.2.
+
+**Breaking or behaviour changes**
+- `describe_exec` costs one extra round trip per batch. On v0.14.5 the notes measured 35% fewer rows per second at `sdk.batch.size: 1` and 16% fewer at 1000 on main's benchmark (not measured on v0.14.x). If a pipeline's tables never change type while it runs and it connects directly, you can set `default_query_exec_mode=cache_statement` in the destination `url`; v0.14.5 logs a warning at start when you do. Do not use a cache mode behind PgBouncer or another pooler that shares prepared statements.
+- v0.17.2 logs schema-check fires, reconnects and prepared-statement retries at Info, with the table name and running counts (`schema_changes_total`, `reconnects_total`, `stale_statement_retries_total`). They were logged at Debug.
+
+### MySQL v0.5.0, v0.5.1, v0.5.2
+
+[v0.5.0](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.5.0) ·
+[v0.5.1](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.5.1) ·
+[v0.5.2](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.5.2) ·
+[Connector page](/docs/using/connectors/list/mysql)
+
+v0.5.0 replaces two silent value corruptions with halts, and v0.5.2 fixes a halt that v0.5.0 introduced on restart after a column type change. Run v0.5.2.
+
+**What changed**
+- v0.5.0: `BIGINT UNSIGNED` values above 9223372036854775807 stop the source with `mysql.types.unsigned_overflow`, naming the table, column and value. The snapshot used to emit a wrong number with no log line, and CDC failed later in the Avro encoder. No record is emitted for the row and the position does not move past it. Values up to 2^63-1 are unchanged.
+- v0.5.0: a binlog row with more values than the table has columns (a column dropped while the connector lagged, or a column hidden from the connector's user) stops the source with `mysql.cdc.row_columns_mismatch`. Before, values were mapped by position, so every value after a dropped column landed in the wrong column. Before halting, the source re-reads the table's columns once and checks them against the event's table map.
+- v0.5.0: moves to the protocol-v3 stack (`conduit-connector-sdk` v0.17.0, `conduit-commons` v0.10.0, `conduit-connector-protocol` v0.11.0), which carries 64-bit and unsigned integers, bytes and decimals between plugins exactly.
+- v0.5.0: each source has its own batch defaults; configuring one source no longer changes the batch settings of other sources in the same process.
+- v0.5.1: the destination batches writes by default: `sdk.batch.size` 3000 and `sdk.batch.delay` 1s, using the existing multi-row `INSERT ... ON DUPLICATE KEY UPDATE` path.
+- v0.5.2: a restart after a column type change no longer halts on rows that were already delivered. In v0.5.0 and v0.5.1, stopping a pipeline, changing a captured table's column type, writing rows and starting again halted with `mysql.cdc.row_columns_mismatch` on every restart, and the rows written after the change were never delivered. The same halt hit the first restart after upgrading from an older position when the binlog file held an earlier DDL on a captured table.
+- v0.5.2: signedness changes (`INT` to `INT UNSIGNED`) and text/binary changes (`VARCHAR`/`TEXT` to `BLOB`) made while the connector was stopped are detected with the default `binlog_row_metadata=MINIMAL`. They used to map values silently: -5 read as 4294967291, text read as bytes. A change of text character set (latin1 to utf8mb4) is still not detected.
+
+**Upgrade steps**
+- If a pipeline halted with `mysql.cdc.row_columns_mismatch` on restart under v0.5.0 or v0.5.1, upgrade to v0.5.2 and start it again. It resumes from its saved position; no position reset is needed.
+- From v0.5.0 or v0.5.1, v0.5.2 is a drop-in upgrade; positions are unchanged.
+
+**Breaking or behaviour changes**
+- Pipelines whose tables hold `BIGINT UNSIGNED` values above 2^63-1, or whose binlog rows carry more values than the connector sees columns, now stop instead of delivering wrong values.
+- v0.5.2: a pipeline that changed a column's signedness or its text/binary kind while stopped now halts with `mysql.cdc.row_columns_mismatch` where it used to deliver mapped values. To continue, reset the position so the table is snapshotted again, as the error's fix text says.
+
+### Kafka v0.14.0, v0.14.1, v0.14.2
+
+[v0.14.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.14.0) ·
+[v0.14.1](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.14.1) ·
+[v0.14.2](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.14.2) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+**What changed**
+- v0.14.0: Kafka-to-Kafka mirror mode. Set `emitMirrorMetadata: true` on the source and `mirror: true` on the destination to copy a topic with its key, value, headers, timestamp and partition. The destination writes each record to the partition it came from and never re-partitions.
+- v0.14.0: the source warns about, and counts, `kafka.header` entries whose key or value is not valid UTF-8 (`KAFKA_LEGACY_HEADER_NOT_UTF8`, once per header key, and `kafka_source_legacy_header_not_utf8_total`). The entries are still emitted unchanged.
+- v0.14.0: the source logs every fetch error in a poll, not only the first.
+- v0.14.0: moves to the protocol-v3 stack (`conduit-connector-sdk` v0.17.0, `conduit-commons` v0.10.0, `conduit-connector-protocol` v0.11.0).
+- v0.14.1: the default topic template, `{{ index .Metadata "opencdc.collection" }}`, is resolved with a direct metadata read instead of running the template per record. A missing or empty key still fails with "topic not found on record".
+- v0.14.2: batched writes no longer wait out the producer linger (10ms by default since franz-go v1.20). Acks, ordering and error semantics are unchanged.
+- v0.14.2: the standalone binary moves off `conduit-commons` v0.11.0, which the release commit says is affected by GHSA-fhm8-v27h-q65j and GHSA-2cr9-8q6v-733r.
+
+**Breaking or behaviour changes**
+- Mirror mode: the destination topic must already exist and have at least as many partitions as the source topic, or the first record fails with `KAFKA_PARTITION_COUNT_MISMATCH`; a record whose partition is missing fails with `KAFKA_PARTITION_OUT_OF_RANGE`. `mirror` requires `acks: all` and rejects `deliveryTimeout` and a user-set `sdk.record.format`. Keep the default error policy on a mirror pipeline: a DLQ with `window-size: 0` or a nack threshold above 0 turns a configuration error into lost records.
+
+### Elasticsearch v0.6.0, v0.6.1
+
+[v0.6.0](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.6.0) ·
+[v0.6.1](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.6.1) ·
+[Connector page](/docs/using/connectors/list/elasticsearch)
+
+**What changed**
+- v0.6.0: the module moves from conduitio-labs to ConduitIO: `github.com/conduitio/conduit-connector-elasticsearch`.
+- v0.6.0: moves to the protocol-v3 stack (`conduit-connector-sdk` v0.17.0, `conduit-commons` v0.10.0, `conduit-connector-protocol` v0.11.0). The new SDK treats an empty payload as absent; the destination writes JSON `null` for it so the record still reaches Elasticsearch. Tombstone deletes are unchanged.
+- v0.6.1: the destination batches records into one `_bulk` request per batch by default: `sdk.batch.size` 1000 and `sdk.batch.delay` 1s. It used to send one `_bulk` request per record. Set `sdk.batch.size` to 0 to go back.
+- v0.6.1: the bulk request is built without per-record reflection. The bytes sent are unchanged.
+
+**Breaking or behaviour changes**
+- `bulkSize` was never read. It is now a deprecated alias for `sdk.batch.size`: it has no default, and an explicit value becomes the batch size.
+
+### Generator v0.10.8
+
+[v0.10.8](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.8) ·
+[Connector page](/docs/using/connectors/list/generator)
+
+**What changed**
+- The file generator copies its payload per record. Every record, and both `before` and `after` of an update, shared the same bytes, so a consumer that modified one record's payload changed all of them.
+- The combined generator's positions are unique. With 12 or more collections, two generators could produce the same position (generator 1 at count 11 and generator 11 at count 1 were both `111`); the parts are now joined with `:`.
+- Moves to `conduit-commons` v0.12.0 and `conduit-connector-sdk` v0.17.2, off `conduit-commons` v0.8.0, which the release commit says is affected by GHSA-fhm8-v27h-q65j and GHSA-2cr9-8q6v-733r.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

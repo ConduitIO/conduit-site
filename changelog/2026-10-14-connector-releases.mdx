@@ -1,0 +1,117 @@
+---
+slug: '2026-10-14-connector-releases'
+title: 'Connector releases: October 13 to October 14, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, elasticsearch, kafka, s3, file, generator, log, pgvector]
+---
+
+New releases of the Postgres, Elasticsearch, Kafka, S3, File, Generator, Log and pgvector connectors. Postgres v0.14.4, Elasticsearch v0.4.1, Kafka v0.12.6 and v0.13.0, and S3 v0.9.5 fix ways records could be acknowledged without being written, or skipped. Upgrade all of them. Postgres v0.14.4 also fixes GO-2026-5004 and stops some pipelines on purpose after the upgrade (`postgres.replica_identity.excludes_key`, `postgres.source.temporal_not_representable`); read its behaviour changes first.
+
+<!--truncate-->
+
+### Postgres v0.14.4
+
+[v0.14.4](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.4) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+Patch release from the `release/v0.14.x` line. It ships in Conduit v0.20.1. Upgrade if you run the Postgres source or destination.
+
+**What changed**
+
+Data loss and wrong values:
+- **The destination acked a batch whose commit failed (#342).** Errors Postgres reports at COMMIT (deferred constraints, serialization failures) were discarded. The transaction rolled back, but every record was reported written and acked. `Write` now returns the commit error with nothing written, so the records are retried. Present since v0.6.0.
+- **`DELETE` stopped Avro pipelines (#379).** Since v0.11.0, with the default `logrepl.withAvroSchema: true`, a `DELETE` on a table with the default `REPLICA IDENTITY` and any column besides the primary key failed Avro encoding, and the pipeline restarted on the same record forever while the slot retained WAL. A primary-key-changing `UPDATE` failed the same way.
+- **Deletes with a null key (#380).** With `REPLICA IDENTITY USING INDEX` on an index without the primary key among its key columns, deletes were emitted with a null key and the Postgres destination applied them as a no-op, so deleted rows stayed in the destination. The source now refuses this at `Open` (see below).
+- **Unchanged large (TOASTed) columns were written as NULL on `UPDATE` (#317).** The column is now omitted under the default identity and carries the real value under `FULL`.
+- **Destination NUMERIC scale (#364).** The destination rounded client-side with a cached scale, so after an `ALTER` it used the old scale, and unconstrained `numeric` columns were rounded to integers (2.50 stored as 3). It now sends an exact decimal string and Postgres applies the live precision and scale.
+- **`NaN` and `Infinity` in `numeric` panicked the source (#368).** Under Avro the source now halts with `postgres.source.numeric_not_representable`; with Avro off it emits `"NaN"`, `"Infinity"` and `"-Infinity"` as text.
+- **Infinite dates and timestamps were silently rewritten (#372).** Under Avro, `infinity` / `-infinity` in `date`, `timestamp` and `timestamptz` were written as `1970-01-02` / `1969-12-31`. The source now halts with `postgres.source.temporal_not_representable`; with Avro off they are the strings `"infinity"` and `"-infinity"`.
+- **Unconstrained `numeric` stopped at 10000 (#375).** Any value of 10000 or more failed to encode under Avro. Such columns are now an Avro `string` holding the exact value.
+
+Lifecycle and shutdown:
+- A read deadline could wedge CDC so that `Stop` and `Teardown` could not end it (#347).
+- A stop while the subscription was starting could panic (#346). A hung server is now bounded to two seconds instead of holding the connection and the slot.
+- `Teardown` closed the connection under a running `Write` (#354). It now cancels the in-flight write; nothing is acked and the records are redelivered.
+- Stopping with unacked snapshot records leaked a goroutine (#363).
+- A `TRUNCATE` produces no record. The source now logs a WARN per truncated table, at most once a minute (#344, #360).
+
+Security and dependencies:
+- **pgx 5.7.5 to 5.9.2 (#398).** Fixes GO-2026-5004, which is reachable through `Destination.Write`, and GO-2026-4771 and GO-2026-4772 (imported, not called). `channel_binding` stays disabled as in v0.14.3.
+- **grpc 1.73.0 to 1.83.2 (#397).** Clears three grpc advisories that govulncheck reported as called. Building from source now needs Go 1.25 or later.
+
+**Breaking or behaviour changes**
+- **The source refuses `REPLICA IDENTITY USING INDEX` on an index without the primary key among its key columns, at `Open`, with `postgres.replica_identity.excludes_key`.** A pipeline that reads such a table stops after the upgrade. Run `ALTER TABLE ... REPLICA IDENTITY FULL`, or use a unique index that has the primary key among its key columns. Check destinations fed from such tables for rows that should have been deleted. The README has a runbook for a stuck delete after the identity changes while a pipeline runs.
+- **Infinite dates and timestamps halt under Avro.** A pipeline that hits one stops after the upgrade. For CDC, restart once with `logrepl.withAvroSchema: false` from the same position, then switch back. For a snapshot, `UPDATE` the row and restart. Do not drop the slot. Rows already written downstream as `1970-01-02` or `1969-12-31` are wrong and need to be repaired from the source.
+- `DELETE` and primary-key-changing `UPDATE` no longer carry `Payload.Before` under `REPLICA IDENTITY DEFAULT` or `USING INDEX`. Set `REPLICA IDENTITY FULL` if you need the old row.
+- Unchanged TOASTed columns are omitted, not NULL. A destination that replaces the whole row must treat a missing field as unchanged; the Postgres destination does.
+- Unconstrained `numeric` is a string under Avro, and the table's schema gets a new version on the first record after the upgrade. A consumer must handle `"NaN"`, `"Infinity"` and `"-Infinity"`.
+- The destination no longer checks that a column is numeric. A decimal string is stored in any column whose text input accepts it, including `boolean`, `date`, `timestamp` and `json`, which is a silent coercion if a schema maps a numeric field to the wrong column. Rows written earlier by the old rounding are not repaired and need a re-sync.
+
+**Upgrade steps**
+- No change to the position format. Rolling back to v0.14.3 re-exposes the fixes above.
+- Known issues listed in the release: #383 (an `UPDATE` that leaves a TOASTed column unchanged halts under `REPLICA IDENTITY DEFAULT` with Avro on; workaround `REPLICA IDENTITY FULL`), #326, #386, #391, #392 and #402. See the release notes for each.
+
+### Elasticsearch v0.4.1
+
+[v0.4.1](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.4.1) ·
+[Connector page](/docs/using/connectors/list/elasticsearch)
+
+**Upgrade if you use the Elasticsearch destination: a failed document could be acknowledged and lost.** Affected versions: v0.3.0 and v0.4.0.
+
+**What changed**
+- **A rejected document was reported as written (#153).** When Elasticsearch rejected one document in a bulk request (a mapping conflict, a 429 or 503 for one item), the destination reported it written, Conduit acked it, and it was never retried. Only a rejected document in the last position of a batch was safe. A rejected document now stops the write at that document, and Conduit handles it according to the pipeline's error policy (stop, or dead-letter queue).
+- **A 404 on an index, create or update item counted as a success (#154),** for example when the index is missing and auto-creation is off. Only a delete that finds nothing to delete is a success now.
+- A bulk response with fewer items than the request, or an item without operation details, no longer counts as a successful write.
+
+**Breaking or behaviour changes**
+- Pipelines that were silently dropping documents now report the error and stop (default policy) or send the record to the DLQ. Look at the error; it is usually a mapping problem.
+- Delivery is at-least-once. Documents after a rejected one in the same batch may already be stored and are sent again. Keyed records are upserts by document ID and are overwritten; a keyless record that is re-sent is stored twice.
+- Known limitation (#169): routing is not supported. A delete sent without the routing a document was written with gets a 404 from the wrong shard, is treated as a successful delete, and the document stays. Do not rely on deletes for routed indexes yet.
+
+### Kafka v0.12.6, v0.13.0
+
+[v0.12.6](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.12.6) ·
+[v0.13.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.13.0) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+v0.12.6 is a patch on the `release/v0.12.x` line; v0.13.0 carries the same fix on the main line. Upgrade if you run the Kafka destination.
+
+**What changed**
+- **The destination could acknowledge a record that failed to write (#308, fixed in #312).** In a batch, the connector reported progress as the position of the first error in the order producer callbacks completed, not in record order. If record 2 failed but its callback finished after a later record's, the failed record was acked upstream and never retried. Each record now has its own result slot and the connector reports the first failed record in record order. Records after the failure are retried and may be delivered twice (at-least-once).
+- Who is affected: everyone on v0.12.5 and earlier, back to v0.7.0, when the destination writes more than one record per batch. It takes a per-record produce error, for example `MESSAGE_TOO_LARGE`, in a batch where another record completes first. There was no error or metric; the symptom was fewer messages in Kafka than in the source. Single-record writes were not affected.
+- v0.13.0 also moves to `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; `hamba/avro` is no longer in the dependency graph. Through SDK v0.15.0, the destination's `Teardown` waits for a running `Write` (at most one minute or until its context ends), and a batch that arrives after teardown started is redelivered on restart (conduit-connector-sdk#401).
+
+**Upgrade steps**
+- No configuration change and no change to positions. To roll back, install v0.12.5.
+- v0.13.0: Go 1.26.9 is the minimum to build from source.
+- Unchanged caveat: after a fatal batch failure, a retried record can land behind records that came after it in the same partition.
+
+### S3 v0.9.5
+
+[v0.9.5](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.9.5) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+Patch release from the `release/v0.9.x` line. It ships in Conduit v0.20.1. Upgrade if you run the S3 source in CDC mode or send deletes to the S3 destination.
+
+**What changed**
+- **CDC and the snapshot handoff skipped objects (#1029, #1032).** Objects written in the same second as one already delivered, objects written during the snapshot under a key range the snapshot had already listed, and late objects on an earlier page of a multi-page poll could each be skipped for good.
+- **A failed page listing ended the snapshot early** and CDC started. Listing, `GetObject` and body errors now stop the source instead.
+- A truncated `ListObjectVersions` response without next markers looped forever; it is now an error.
+- **A delete record panicked the destination (#1030).** The first delete on any CDC pipeline into S3 killed the destination, and the replay on restart killed it again. A delete is now stored as `{"Operation":"delete","Key":"k","Payload":""}`; treat an empty payload with operation `delete` as a tombstone.
+- New source parameter `lookbackPeriod` (default `5m`, `0` disables it, negative values and values above 24h are rejected). Each poll lists every page and selects objects modified at or after the newest seen minus `lookbackPeriod` that it has not delivered yet. S3 CDC by listing is best effort, bounded by `lookbackPeriod`.
+- New warnings and a halt: `s3.source.dedupe_window_shrunk` (the dedupe window was shortened to stay within about 256 MiB), `s3.source.host_clock_behind_store`, and `s3.source.dedupe_window_overflow`, which stops the source rather than risk a silent skip.
+
+**Upgrade steps**
+- After the snapshot, and after any restart or upgrade from v0.9.4, CDC delivers again every object modified within `lookbackPeriod` of the newest object. For a freshly bulk-loaded bucket that is the whole load a second time. Destinations must tolerate duplicates. Watch for `s3.source.dedupe_window_shrunk` after upgrading, and consider a lower `lookbackPeriod` (for example `30s`) for such pipelines.
+- Position format is unchanged. To roll back, install v0.9.4, which brings the skips back.
+- The release lists what CDC still cannot see (for example uploads that take longer than `lookbackPeriod`, and deletes in unversioned buckets) and open issues #1040, #1041, #1030, #1021 and #1022. The behaviour was tested against MinIO, not AWS.
+
+### Dependency and CI releases
+
+- [File v0.10.9](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.9): Go 1.26.9, `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; no connector code change. Through the SDK, the destination's `Teardown` now waits for a running `Write`, and a batch that arrives after teardown started is redelivered on restart, not acked (conduit-connector-sdk#401).
+- [Generator v0.10.7](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.7): Go 1.26.9, `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; no behaviour change.
+- [Log v0.7.6](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.6): Go 1.26.9, `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; no connector code change. Same SDK `Teardown` change as File v0.10.9.
+- [pgvector v0.1.1](https://github.com/ConduitIO/conduit-connector-pgvector/releases/tag/v0.1.1): Go 1.26.9, `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; no connector code change. Same SDK `Teardown` change as File v0.10.9.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

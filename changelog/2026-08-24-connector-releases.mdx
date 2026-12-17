@@ -1,0 +1,26 @@
+---
+slug: '2026-08-24-connector-releases'
+title: 'Connector releases: August 24, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, pgvector]
+---
+
+The first release of the pgvector connector, a destination that writes embeddings to a Postgres table with the pgvector extension.
+
+<!--truncate-->
+
+### pgvector v0.1.0
+
+[v0.1.0](https://github.com/ConduitIO/conduit-connector-pgvector/releases/tag/v0.1.0) ·
+[Connector page](/docs/using/connectors/list/pgvector)
+
+**What changed**
+- New destination. Main settings: `url`, `table`, `dimension`, `vectorColumn`, `keyColumn`, `metadataColumn` and `sourceKeyColumn`.
+- At `Open`, the destination checks that the table and vector column exist, that the column is a `vector`, that its declared dimension matches `dimension`, and that `keyColumn` has a unique constraint. Each failure has its own error code.
+- Writes are upserts on the key column (`INSERT ... ON CONFLICT ... DO UPDATE`), replacing the vector and metadata. A batch is one transaction; if any record fails, nothing in the batch is written or acknowledged.
+- Each row also stores a `source_key` (from the `ai.chunk.source_key` metadata by default). A delete removes every row with that `source_key`, so all chunks derived from a source record are removed, even after re-chunking produced fewer chunks. A record without a source key fails with `pgvector.missing_source_key`.
+- The connector runs the SDK acceptance suite.
+- Dependency updates to `grpc`, `x/text` and `pgx` to clear reachable vulnerabilities.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

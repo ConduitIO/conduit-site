@@ -1,0 +1,29 @@
+---
+slug: '2026-07-23-connector-releases'
+title: 'Connector releases: July 22 to July 23, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, file, generator, kafka, log, postgres]
+---
+
+New releases of the File, Generator, Kafka, Log and Postgres connectors. They are publishing and dependency releases for the connector registry, with signed artifacts. None of them changes how a connector reads or writes records.
+
+<!--truncate-->
+
+### Dependency and CI releases
+
+- [File v0.10.4](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.4): registry publish workflow; `conduit-commons` 0.5.4 to 0.6.0 and `conduit-connector-sdk` 0.14.0 to 0.14.1.
+- [File v0.10.5](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.5): fix to the registry publish workflow; no code change.
+- [File v0.10.6](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.6): re-release with a new signature bundle format; no code change.
+- [File v0.10.7](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.7): fix to the provenance bundle URL in the release workflow; no code change.
+- [File v0.10.8](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.8): re-release with `tar.gz` artifact packaging; no code change.
+- [Generator v0.10.5](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.5): registry publish workflow; `conduit-commons` 0.5.4 to 0.6.0, `conduit-connector-sdk` 0.14.0 to 0.14.1 and `golang.org/x/time` 0.11.0 to 0.14.0.
+- [Generator v0.10.6](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.6): re-release with signed-artifact fixes; no code change.
+- [Kafka v0.12.4](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.12.4): registry publish workflow; dependency updates, including `franz-go` 1.19.5 to 1.20.7, `kadm` 1.16.0 to 1.17.2, `conduit-commons` 0.5.4 to 0.6.0 and `conduit-connector-sdk` 0.14.0 to 0.14.1.
+- [Kafka v0.12.5](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.12.5): re-release with signed-artifact fixes; no code change.
+- [Log v0.7.4](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.4): registry publish workflow; `conduit-connector-sdk` 0.14.0 to 0.14.1.
+- [Log v0.7.5](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.5): re-release with signed-artifact fixes; no code change.
+- [Postgres v0.14.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.1): registry publish workflow; `hamba/avro` 2.29.0 to 2.30.0.
+- [Postgres v0.14.2](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.2): re-release with signed-artifact fixes; no code change.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

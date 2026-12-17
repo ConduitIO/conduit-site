@@ -1,0 +1,75 @@
+---
+slug: '2026-10-28-connector-releases'
+title: 'Connector releases: October 28, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, kafka, file, generator, s3, log]
+---
+
+New releases of the Postgres, Kafka, File, Generator, S3 and Log connectors, all on `conduit-connector-sdk` v0.18.1, which batches source reads by default. **If you set `sdk.batch.size` on a Postgres source to tune snapshot paging, move that value to `snapshot.fetchSize`.** The Kafka source now holds more fetched but unacknowledged records, which are redelivered after a restart or rebalance.
+
+<!--truncate-->
+
+### Postgres v0.19.0
+
+[v0.19.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.19.0) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**What changed**
+- `snapshot.fetchSize` now works. It was parsed and never used; the snapshot page size came from `sdk.batch.size`. It now sets the snapshot cursor page size, and a value of 0 or less is rejected at startup.
+- Postgres opts out of the SDK's new batching default: `sdk.batch.size` and `sdk.batch.delay` default to 0 here, so CDC keeps its internal batch of 1000 and snapshots keep `FETCH 50000`. Throughput and memory at default settings are the same as v0.18.0.
+
+**Upgrade steps**
+- If you set `sdk.batch.size` to tune snapshot paging, move that value to `snapshot.fetchSize`. The default (50000) is what you got before with `sdk.batch.size` unset, so default pipelines see no change.
+
+**Breaking or behaviour changes**
+- `sdk.batch.size` no longer sets the snapshot page size.
+
+### Kafka v0.17.0
+
+[v0.17.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.17.0) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+**What changed**
+- Batched reads by default: `sdk.batch.size` defaults to 100 and `sdk.batch.delay` to 0 (adaptive drain: return what has already been fetched, no timer). Order within a partition and offset commits are unchanged: offsets are committed only for records Conduit has acked, in read order.
+
+**Breaking or behaviour changes**
+- The source holds up to about 200 more fetched but unacked records. After a restart or a consumer-group rebalance those are redelivered (at-least-once, as before, with a larger window). Memory scales with message size; for very large messages set `sdk.batch.size: 0` and `sdk.batch.delay: 0` to read one record at a time.
+
+### File v0.12.0
+
+[v0.12.0](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.12.0) ·
+[Connector page](/docs/using/connectors/list/file)
+
+**What changed**
+- Batched reads by default: `sdk.batch.size` defaults to 100 and `sdk.batch.delay` to 0. With a delay of 0 the SDK waits for the first line, takes whatever is already read ahead (up to 100) and returns without a timer. Dense files read faster; a file that grows slowly still produces one-line batches with no added latency. `quietPeriod` and the handling of unterminated lines are unchanged.
+
+**Breaking or behaviour changes**
+- On restart, lines that were read ahead but not delivered are re-read from the last saved position, as before (at-least-once). To go back to one line per read, set `sdk.batch.size: 0` and `sdk.batch.delay: 0`.
+
+### Generator v0.11.0
+
+[v0.11.0](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.11.0) ·
+[Connector page](/docs/using/connectors/list/generator)
+
+**What changed**
+- Batched reads by default: `sdk.batch.size` defaults to 100 and `sdk.batch.delay` to 0 (adaptive drain). Generator pipelines, including benchmark pipelines, read faster at default settings. With a finite `recordCount`, the last partial batch is delivered without waiting for a full one. To go back to one record per read, set `sdk.batch.size: 0` and `sdk.batch.delay: 0`.
+
+### S3 v0.13.0
+
+[v0.13.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.13.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- The S3 source opts out of the SDK's new batching default: `sdk.batch.size` and `sdk.batch.delay` default to 0, so it still reads one object at a time. Each record holds a whole object in memory and source batches have no byte limit, so batching by count could hold hundreds of objects per pipeline. Behaviour at default settings is unchanged from v0.12.0.
+- AWS SDK for Go v2 dependency updates.
+
+### Log v0.9.0
+
+[v0.9.0](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.9.0) ·
+[Connector page](/docs/using/connectors/list/log)
+
+**What changed**
+- Moves to `conduit-connector-sdk` v0.18.1. The Log connector is destination-only, so the new source batching default does not apply. It picks up the SDK's destination changes: acks are sent in the order records arrive, at most once per record, and a destination write that reports an out-of-range count no longer panics. No configuration changes.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

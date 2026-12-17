@@ -1,0 +1,51 @@
+---
+slug: '2026-10-22-connector-releases'
+title: 'Connector releases: October 21 to October 22, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, kafka]
+---
+
+New releases of the Postgres and Kafka connectors. **The Postgres source no longer skips changes without an error when its replication slot was dropped or invalidated**: it now refuses to start with `postgres.source.slot_wal_gap` or `postgres.source.slot_invalidated`. The Kafka connector refuses SASL without TLS (`KAFKA_SASL_REQUIRES_TLS`).
+
+<!--truncate-->
+
+### Postgres v0.14.6, v0.17.3, v0.17.4
+
+[v0.14.6](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.6) ·
+[v0.17.3](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.17.3) ·
+[v0.17.4](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.17.4) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**Fixed: changes skipped after a lost replication slot.** A source that resumed from a saved position after its replication slot was dropped (by hand, by `logrepl.autoCleanup`, or after invalidation) created a new slot at the current WAL position and logged a warning. Every change between the saved position and the new slot was skipped without an error. This affects every pipeline whose slot went away while it had a saved position.
+
+**What changed**
+- v0.17.3: a saved position (snapshot or CDC) whose slot no longer exists fails the start with `postgres.source.slot_wal_gap`. The error names the slot, the saved position and the WAL position a new slot would start at, and the two ways out: re-snapshot, or the explicit opt-in `logrepl.allowWALGap`. The check runs before any slot is created, so a refusal leaves no slot behind for a retry to mistake for a healthy one.
+- v0.17.3: an invalidated slot that still exists (`wal_status` lost, or an `invalidation_reason` on Postgres 17 and later) is refused for every start with `postgres.source.slot_invalidated`. `logrepl.allowWALGap` does not apply to it.
+- v0.17.3: with a saved position, the source never creates a slot unless `logrepl.allowWALGap` is set, so a slot dropped between the check and the start is not recreated silently either.
+- v0.17.4: with `logrepl.allowWALGap: true`, the DATA LOSS warning is logged whenever the connector actually creates a slot for a saved position, including a slot dropped after the check and a slot created by a call that then failed. Before, those cases took the gap with no log line.
+- v0.14.6: the same fixes, backported to the v0.14.x line.
+
+**Upgrade steps**
+- If the start fails with `postgres.source.slot_wal_gap`, check `logrepl.slotName` first. If the slot is really gone, re-snapshot the pipeline. Only set `logrepl.allowWALGap: true` if you accept losing the changes in between.
+- If it fails with `postgres.source.slot_invalidated`, Postgres invalidated the slot because it fell too far behind (`max_slot_wal_keep_size`). Drop the slot with `pg_drop_replication_slot`, then re-snapshot; a pipeline with no saved position only needs the slot dropped.
+
+**Breaking or behaviour changes**
+- Pipelines that used to resume on a recreated slot now stop with a coded error. `logrepl.allowWALGap` defaults to `false` and is documented as data loss.
+- A slot dropped and recreated under the same name between runs is not caught by these releases. Postgres v0.17.5 adds that check.
+
+### Kafka v0.15.0
+
+[v0.15.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.15.0) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+**What changed**
+- SASL is refused without TLS. SASL, including PLAIN, was accepted with TLS disabled, and TLS is off by default, so a configuration with `saslMechanism` set and no `tls.enabled` sent credentials unencrypted. Configuration validation now fails with `KAFKA_SASL_REQUIRES_TLS` (config path `tls.enabled`, with a suggested fix).
+
+**Upgrade steps**
+- If a pipeline sets `saslMechanism`, set `tls.enabled: true` before upgrading.
+
+**Breaking or behaviour changes**
+- Pipelines with `saslMechanism` set and TLS disabled fail to start. The new `saslAllowPlaintext` parameter opts out; it exposes the credentials and logs a warning when used.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

@@ -1,0 +1,78 @@
+---
+slug: '2026-10-08-connector-releases'
+title: 'Connector releases: October 8, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, nats, s3, redis, mongo, clickhouse]
+---
+
+New releases of the Postgres, NATS JetStream, S3, Redis, MongoDB and ClickHouse connectors. Postgres v0.14.3 fixes CDC record loss on restart; upgrade if you run logical-replication CDC. NATS JetStream, Redis and ClickHouse had not been released since 2022 or 2023, so their releases carry everything merged since.
+
+<!--truncate-->
+
+### Postgres v0.14.3
+
+[v0.14.3](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.3) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+Hotfix from the `release/v0.14.x` line. Upgrade if you run logical-replication CDC.
+
+**What changed**
+- **Interleaved transactions could lose a row on restart (#331).** A transaction that began before another and committed after it has changes with lower LSNs than changes already delivered. After a restart from a checkpoint between the two, the connector dropped the later-committed transaction's rows, even though Postgres re-sent them. The same situation could also kill the subscription with `walWrite (…) should be >= walFlush (…)`.
+- **COPY and multi-row inserts could lose rows on restart.** All rows of one multi-row insert share one WAL position. After a checkpoint part-way through such an insert, a restart dropped the remaining rows.
+- **The slot could be confirmed past unacked rows.** With rows of a multi-row insert still in flight, the connector could report a flush position past the transaction's commit, so Postgres would not re-send them after a crash. The flush position now advances past acked data only when every emitted record is acked, and it never goes backwards.
+- CDC positions are now format version 2. They carry `tx_commit_lsn` and `tx_seq` (the transaction's commit LSN and the change's ordinal within it), which a restart uses to skip exactly what was already delivered.
+
+**Upgrade steps**
+- No migration step. Positions written by v0.14.2 and earlier are still read.
+- Expect duplicates on the **first restart after upgrading**. A position written by v0.14.2 or earlier has no transaction information, so the first restart falls back to a rule that loses nothing but can re-deliver records that were already acked: up to everything that committed while the checkpointed record's transaction was open, plus that transaction's already-delivered rows. A long-running transaction at the checkpoint means more duplicates. Destinations that upsert by key, including the Postgres destination, absorb them; non-idempotent sinks or processors will see them once. After the first record under v0.14.3 is checkpointed, resumes are exact.
+- Rolling back to v0.14.2 or earlier works (older versions ignore the extra fields), but re-exposes the record loss above. Treat a rollback as temporary.
+
+### NATS JetStream v0.3.2
+
+[v0.3.2](https://github.com/ConduitIO/conduit-connector-nats-jetstream/releases/tag/v0.3.2) ·
+[Connector page](/docs/using/connectors/list/nats)
+
+The first release since v0.3.1 in May 2023.
+
+**What changed**
+- **The source could lose messages during a reconnection (#68).** The source now pulls messages from NATS instead of having them pushed, so NATS sets the pace of consumption, and it reconnects automatically after network issues.
+- The destination can stop, restart and resume writes across reconnections (#74).
+- Connection names are generated when `connectionName` is empty. Before, every connection used the same default name, which caused problems with more than one active connection (#60).
+- Callbacks log server disconnections, reconnections and closed connections (#61).
+- Go 1.21, CI and maintenance updates, dependency updates, and a signed registry publish workflow.
+
+**Breaking or behaviour changes**
+- The source is pull-based. The source README at this version documents a `stream` parameter that v0.3.1 did not have; check your source configuration against it when upgrading.
+
+### S3 v0.9.4
+
+[v0.9.4](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.9.4) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- **MinIO and other S3-compatible stores work (#963, fixed in #994).** Two new parameters for the source and the destination:
+  - `aws.endpoint`: a custom endpoint, for example `http://localhost:9000` for MinIO. Empty means the default AWS endpoints; `AWS_ENDPOINT_URL` is still honoured when it is empty. It must be an `http` or `https` URL with a host; otherwise configuration fails with an error that names `aws.endpoint`.
+  - `aws.pathStyle`: path-style addressing (`http://endpoint/bucket/key`) for stores that do not support virtual-hosted addressing, such as a default MinIO setup. Default `false`.
+- Before this, a default MinIO setup failed every write with `MalformedXML` (no key prefix) or `NoSuchBucket` (with a key prefix). The cause was virtual-hosted addressing, not checksums.
+- With both parameters left at their defaults, behaviour against AWS S3 is unchanged.
+- An `http://` endpoint sends signed requests, including the access key ID, in the clear. `Open` logs a warning when the scheme is `http` and the host is not loopback.
+- Dependency updates and CI changes.
+
+### Redis v0.3.1
+
+[v0.3.1](https://github.com/ConduitIO/conduit-connector-redis/releases/tag/v0.3.1) ·
+[Connector page](/docs/using/connectors/list/redis)
+
+The first release since v0.3.0 in September 2022.
+
+**What changed**
+- Configuration defaults are fixed (#15): an empty `host`, `port` or polling period now falls back to the default instead of being used as given.
+- Go 1.21, linter and CI updates, dependency updates, and a signed registry publish workflow.
+
+### Dependency and CI releases
+
+- [MongoDB v0.3.1](https://github.com/ConduitIO/conduit-connector-mongo/releases/tag/v0.3.1): signed registry publish workflow and a weekly CI run; no code change.
+- [ClickHouse v0.1.1](https://github.com/ConduitIO/conduit-connector-clickhouse/releases/tag/v0.1.1): the first release since v0.1.0 in August 2023. Go 1.21, dependency updates, CI, and a signed registry publish workflow.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
