@@ -1,0 +1,634 @@
+version: "1.0"
+specification:
+  name: http
+  summary: HTTP source and destination connectors for Conduit.
+  description: Conduit HTTP source and destination connectors, they connect to an HTTP URL and send HTTP requests.
+  version: v0.7.0
+  author: Meroxa, Inc.
+  source:
+    parameters:
+      - name: ackTimeout
+        description: |-
+          AckTimeout is how long a request waits for its record to be
+          acknowledged before the source answers 503 (the record stays in flight
+          and may still be acknowledged; the sender's retry is then a duplicate
+          that the idempotency key can detect). Zero takes the sender profile's
+          default. It must be below the sender's response deadline.
+        type: duration
+        default: ""
+        validations: []
+      - name: allowUnauthenticated
+        description: 'AllowUnauthenticated is the explicit opt-in for `auth.mode: none`.'
+        type: bool
+        default: ""
+        validations: []
+      - name: auth.basic.password
+        description: AuthBasicPassword is the accepted basic auth password.
+        type: string
+        default: ""
+        validations: []
+      - name: auth.basic.username
+        description: AuthBasicUsername is the accepted basic auth username.
+        type: string
+        default: ""
+        validations: []
+      - name: auth.bearer.tokens
+        description: |-
+          AuthBearerTokens are the accepted bearer tokens (several allow rotation;
+          spaces around each are trimmed).
+        type: string
+        default: ""
+        validations: []
+      - name: auth.hmac.encoding
+        description: 'AuthHMACEncoding is the `generic-sha256` signature encoding: `hex` or `base64`.'
+        type: string
+        default: hex
+        validations: []
+      - name: auth.hmac.header
+        description: AuthHMACHeader is the signature header of `generic-sha256`.
+        type: string
+        default: ""
+        validations: []
+      - name: auth.hmac.prefix
+        description: AuthHMACPrefix is stripped from the `generic-sha256` header value.
+        type: string
+        default: ""
+        validations: []
+      - name: auth.hmac.scheme
+        description: |-
+          AuthHMACScheme is the signature scheme: `github`, `stripe`, `slack`,
+          `standard` (Standard Webhooks) or `generic-sha256`.
+        type: string
+        default: ""
+        validations: []
+      - name: auth.hmac.secrets
+        description: |-
+          AuthHMACSecrets are the accepted signing secrets (several allow
+          rotation; spaces around each are trimmed).
+        type: string
+        default: ""
+        validations: []
+      - name: auth.hmac.timestampHeader
+        description: |-
+          AuthHMACTimestampHeader makes `generic-sha256` sign `<timestamp>.<body>`
+          and enforce the tolerance.
+        type: string
+        default: ""
+        validations: []
+      - name: auth.hmac.tolerance
+        description: |-
+          AuthHMACTolerance is how far a signed timestamp may be from now, in
+          either direction, for schemes that carry one. Zero or negative is refused.
+        type: duration
+        default: 5m
+        validations: []
+      - name: auth.mode
+        description: |-
+          AuthMode authenticates every request: `bearer`, `basic`, `hmac` or
+          `mtls`. A webhook source with no auth mode refuses to open. `none` is
+          refused unless allowUnauthenticated is true and the listener is on
+          loopback.
+        type: string
+        default: ""
+        validations: []
+      - name: batchMode
+        description: |-
+          BatchMode lets one request carry many records: `ndjson` or `json-array`.
+          The request is answered 2xx only when all of its records are
+          acknowledged. `none` (default) makes the body one record.
+        type: string
+        default: none
+        validations:
+          - type: inclusion
+            value: none,ndjson,json-array
+      - name: dedupMaxKeys
+        description: DedupMaxKeys bounds that memory.
+        type: int
+        default: "100000"
+        validations: []
+      - name: dedupWindow
+        description: |-
+          DedupWindow is how long the source remembers an acknowledged
+          idempotency key (in memory only; lost on restart). Zero turns the
+          replay cache off; in-flight coalescing and the 409 on a key reused with
+          another body while the first request is in flight still apply.
+        type: duration
+        default: 10m
+        validations: []
+      - name: headers
+        description: 'Http headers to use in the request, comma separated list of : separated pairs'
+        type: string
+        default: ""
+        validations: []
+      - name: idempotencyHeader
+        description: |-
+          IdempotencyHeader names the request header that carries the sender's
+          idempotency key. The Standard Webhooks `webhook-id` header is also used
+          when this one is absent.
+        type: string
+        default: Idempotency-Key
+        validations: []
+      - name: listen.addr
+        description: ListenAddr is the address the webhook listener binds to.
+        type: string
+        default: :8080
+        validations: []
+      - name: listen.method
+        description: ListenMethod is the request method accepted; any other method is 405.
+        type: string
+        default: POST
+        validations:
+          - type: inclusion
+            value: POST,PUT,PATCH
+      - name: listen.path
+        description: ListenPath is the one path the listener serves; any other path is 404.
+        type: string
+        default: /
+        validations: []
+      - name: maxBodyBytes
+        description: MaxBodyBytes is the largest accepted request body.
+        type: int
+        default: "1048576"
+        validations: []
+      - name: maxPending
+        description: |-
+          MaxPending is the most records that may be in flight (received, not yet
+          acknowledged). At the limit new requests get 429 with Retry-After.
+        type: int
+        default: "1024"
+        validations: []
+      - name: maxPendingBytes
+        description: MaxPendingBytes is the most request body bytes that may be in flight.
+        type: int
+        default: "67108864"
+        validations: []
+      - name: maxRequestsPerSecondPerIP
+        description: MaxRequestsPerSecondPerIP limits each peer address; 0 disables it.
+        type: float
+        default: ""
+        validations: []
+      - name: metadataHeaders
+        description: |-
+          MetadataHeaders lists request headers copied into record metadata as
+          `http.header.<lowercase name>` (for example an event type header).
+        type: string
+        default: ""
+        validations: []
+      - name: method
+        description: HTTP method to use in the request
+        type: string
+        default: GET
+        validations:
+          - type: inclusion
+            value: GET,HEAD,OPTIONS
+      - name: minSenderRetryWindow
+        description: |-
+          MinSenderRetryWindow is the shortest retry window the source accepts for
+          a `custom` sender. It cannot be set below 15 minutes: below that a 503
+          during a routine restart loses events at the sender.
+        type: duration
+        default: 1h
+        validations: []
+      - name: mode
+        description: |-
+          Mode selects what the source does. `poll` (default) is the original
+          polling source, frozen: it takes the parameters url, method,
+          pollingPeriod and the script.* parameters. `webhook` runs an HTTP
+          listener and answers each request with a 2xx only after the record it
+          carries has been durably handled downstream (acknowledged by the
+          destination). In `webhook` mode the url, method, pollingPeriod and
+          script.* parameters are not used.
+        type: string
+        default: poll
+        validations:
+          - type: inclusion
+            value: poll,webhook
+      - name: params.*
+        description: 'parameters to use in the request, use params.* as the config key and specify its value, ex: set "params.id" as "1".'
+        type: string
+        default: ""
+        validations: []
+      - name: pollingPeriod
+        description: how often the connector will get data from the url
+        type: duration
+        default: 5m
+        validations: []
+      - name: script.getRequestData
+        description: |-
+          The path to a .js file containing the code to prepare the request data.
+          The signature of the function needs to be:
+          `function getRequestData(cfg, previousResponse, position)` where:
+          * `cfg` (a map) is the connector configuration
+          * `previousResponse` (a map) contains data from the previous response (if any), returned by `parseResponse`
+          * `position` (a byte array) contains the starting position of the connector.
+          The function needs to return a Request object.
+        type: string
+        default: ""
+        validations: []
+      - name: script.parseResponse
+        description: |-
+          The path to a .js file containing the code to parse the response.
+          The signature of the function needs to be:
+          `function parseResponse(bytes)` where
+          `bytes` are the original response's raw bytes (i.e. unparsed).
+          The response should be a Response object.
+        type: string
+        default: ""
+        validations: []
+      - name: sender.deadline
+        description: SenderDeadline is how long the `custom` sender waits for a response.
+        type: duration
+        default: ""
+        validations: []
+      - name: sender.profile
+        description: |-
+          SenderProfile declares which kind of sender calls this endpoint. The
+          response is the acknowledgement, so the sender must retry a request that
+          got no 2xx. Profiles: `stripe`, `standard` (Standard Webhooks) and
+          `custom` are admitted. `github` (never retries) and `slack` (retries for
+          about 6 minutes) are refused when the source opens. Required.
+        type: string
+        default: ""
+        validations: []
+      - name: sender.retryWindow
+        description: |-
+          SenderRetryWindow is how long the `custom` sender keeps retrying a
+          request that got no 2xx. It must be positive and at least
+          minSenderRetryWindow (which is at least 15 minutes).
+        type: duration
+        default: ""
+        validations: []
+      - name: shutdownGrace
+        description: |-
+          ShutdownGrace is how long requests in flight may keep waiting for their
+          acknowledgement after the pipeline is asked to stop.
+        type: duration
+        default: 10s
+        validations: []
+      - name: successStatus
+        description: |-
+          SuccessStatus is the 2xx status written after the acknowledgement.
+          202 is refused: the source never answers "accepted".
+        type: int
+        default: "200"
+        validations: []
+      - name: tls.certFile
+        description: TLSCertFile and TLSKeyFile enable TLS on the listener.
+        type: string
+        default: ""
+        validations: []
+      - name: tls.clientCAFile
+        description: |-
+          TLSClientCAFile is the CA that client certificates must chain to; needed
+          for `auth.mode: mtls`.
+        type: string
+        default: ""
+        validations: []
+      - name: tls.keyFile
+        description: TLSKeyFile is the private key for tls.certFile.
+        type: string
+        default: ""
+        validations: []
+      - name: url
+        description: 'Http url to send requests to. Required in `mode: poll`.'
+        type: string
+        default: ""
+        validations: []
+      - name: validateConnection
+        description: ValidateConnection sends a HEAD request when opening the connector to check if the connection works.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.batch.delay
+        description: |-
+          Maximum delay before an incomplete batch is read from the source. 0
+          returns what is already queued without waiting.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets read from the source.
+        type: int
+        default: "100"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.schema.context.enabled
+        description: |-
+          Specifies whether to use a schema context name. If set to false, no schema context name will
+          be used, and schemas will be saved with the subject name specified in the connector
+          (not safe because of name conflicts).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.context.name
+        description: |-
+          Schema context name to be used. Used as a prefix for all schema subject names.
+          If empty, defaults to the connector ID.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and encode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.key.subject
+        description: |-
+          The subject of the key schema. If the record metadata contains the field
+          "opencdc.collection" it is prepended to the subject name and separated
+          with a dot.
+        type: string
+        default: key
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and encode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.subject
+        description: |-
+          The subject of the payload schema. If the record metadata contains the
+          field "opencdc.collection" it is prepended to the subject name and
+          separated with a dot.
+        type: string
+        default: payload
+        validations: []
+      - name: sdk.schema.extract.type
+        description: The type of the payload schema.
+        type: string
+        default: avro
+        validations:
+          - type: inclusion
+            value: avro
+  destination:
+    parameters:
+      - name: url
+        description: |-
+          URL is a Go template expression for the URL used in the HTTP request, using Go [templates](https://pkg.go.dev/text/template).
+          The value provided to the template is [opencdc.Record](https://conduitdata.io/docs/using/opencdc-record),
+          so the template has access to all its fields (e.g. .Position, .Key, .Metadata, and so on). We also inject all template functions provided by [sprig](https://masterminds.github.io/sprig/)
+          to make it easier to write templates.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: acceptStatus
+        description: |-
+          AcceptStatus lists extra 2xx statuses that count as delivered, for
+          receivers that answer 202 after durably queueing. Only 200, 201 and 204
+          are delivered by default: any other 2xx fails with
+          `http.destination.unexpected_2xx`, because "accepted" is not proof the
+          receiver kept the record.
+        type: string
+        default: ""
+        validations: []
+      - name: allowHosts
+        description: |-
+          AllowHosts narrows where the destination may connect: the url's host
+          must be in this list. The url template may vary the path and query only,
+          and the scheme, host and port after evaluation must equal the url's.
+        type: string
+        default: ""
+        validations: []
+      - name: auth.token
+        description: |-
+          AuthToken is the receiver's token for a preset (for splunk-hec, the HEC
+          token, sent as `Authorization: Splunk <token>`).
+        type: string
+        default: ""
+        validations: []
+      - name: batchMode
+        description: |-
+          BatchMode sends one request per Conduit batch instead of one per record:
+          `ndjson` (one payload.after per line) or `json-array`. The receiver gives
+          no per-record result, so a failed request fails the whole batch and the
+          SDK retries or fails it as a unit. The url cannot be a template in this
+          mode and records without payload.after (deletes) are refused.
+        type: string
+        default: none
+        validations:
+          - type: inclusion
+            value: none,ndjson,json-array
+      - name: followRedirects
+        description: |-
+          FollowRedirects follows redirects (up to 10) that stay on the configured
+          scheme, host and port. Off by default: a redirect to a POST is not proof
+          the receiver kept the record, so a 3xx fails with `http.destination.redirect`.
+        type: bool
+        default: ""
+        validations: []
+      - name: headers
+        description: 'Http headers to use in the request, comma separated list of : separated pairs'
+        type: string
+        default: ""
+        validations: []
+      - name: idempotencyHeader
+        description: |-
+          IdempotencyHeader names the header that carries the idempotency key on
+          POST and PATCH requests. The key is the same on every retry of one
+          delivery. It only helps if the receiver honors it: the destination never
+          claims exactly-once. With idempotencyKeyEnabled off no key is sent, and a
+          POST or PATCH that ends with an unknown outcome (the request was sent, no
+          answer came) is not retried, because a retry could apply the record twice.
+        type: string
+        default: Idempotency-Key
+        validations: []
+      - name: idempotencyKeyEnabled
+        description: |-
+          IdempotencyKeyEnabled turns the idempotency key on (default). Turn it off
+          for a receiver that rejects unknown headers; a POST or PATCH that ends
+          with an unknown outcome is then not retried (see idempotencyHeader).
+        type: bool
+        default: "true"
+        validations: []
+      - name: legacyStatusHandling
+        description: |-
+          LegacyStatusHandling restores the previous status handling for two minor
+          releases: any status below 400 is success (including 202 and, with
+          redirects followed within the configured host, 3xx), any 4xx or 5xx fails
+          without retry. Timeouts, host pinning and the idempotency key stay on.
+
+          Deprecated: it will be removed; set acceptStatus instead.
+        type: bool
+        default: ""
+        validations: []
+      - name: maxRetries
+        description: |-
+          MaxRetries is how many times a request is retried after a transient
+          failure (408, 425, 429, 500, 502, 503, 504, or a transport error), with
+          exponential backoff, honoring Retry-After. Zero disables retries.
+        type: int
+        default: "5"
+        validations: []
+      - name: method
+        description: HTTP method to use in the request
+        type: string
+        default: POST
+        validations:
+          - type: inclusion
+            value: POST,PUT,DELETE,PATCH
+      - name: params.*
+        description: 'parameters to use in the request, use params.* as the config key and specify its value, ex: set "params.id" as "1".'
+        type: string
+        default: ""
+        validations: []
+      - name: preset
+        description: |-
+          Preset names a receiver profile that fixes the request shape, batch
+          limits, auth, response classification and what a success response
+          means: `none` (plain HTTP, the default) or `splunk-hec` (Splunk HTTP
+          Event Collector). With a preset, url is the receiver's base url
+          (scheme, host, port and an optional path prefix), the preset sends one
+          request per batch of up to 1000 records or 1 MiB, and method,
+          batchMode, acceptStatus, followRedirects, legacyStatusHandling and
+          params cannot be set.
+        type: string
+        default: none
+        validations:
+          - type: inclusion
+            value: none,splunk-hec
+      - name: recordHeaders
+        description: |-
+          RecordHeaders adds the record's identity to every request, so the
+          receiver can tell which record a request is about and what happened to
+          it: the header `X-Conduit-Operation` (create, update, delete or snapshot)
+          and, when the record has a key, `X-Conduit-Key` (the key's bytes, base64
+          encoded; a structured key is its JSON encoding). The request body is not
+          changed, so a delete arrives with an empty body and these headers. Keys
+          appear in request headers, which proxies and servers may log, and a very
+          large key can exceed a server's header size limit. If you turn this off, a
+          record without a payload.after body (a delete) cannot be sent with POST,
+          PUT or PATCH and the write fails instead, because the request would carry
+          neither a body nor a key.
+        type: bool
+        default: "true"
+        validations: []
+      - name: requestTimeout
+        description: |-
+          RequestTimeout bounds one request end to end (connect, send, response
+          headers and body). A receiver that accepts the connection and never
+          answers fails the write after this long instead of stalling the pipeline.
+        type: duration
+        default: 30s
+        validations: []
+      - name: retryBudget
+        description: |-
+          RetryBudget bounds the whole delivery of one request, waits included.
+          A Retry-After that does not fit in what is left ends the retries and
+          fails the write, so the pipeline's error policy applies.
+        type: duration
+        default: 60s
+        validations: []
+      - name: splunk.ack
+        description: |-
+          SplunkAck is what counts as written for splunk-hec. `indexer` (default)
+          waits for HEC indexer acknowledgment: a record is written when the ack
+          id of its request reports true, which needs indexer acknowledgment
+          (useACK) on the token and is available in Splunk Enterprise only.
+          `accepted` counts HEC's 200, which means HEC queued the data, not that
+          it was indexed: records can be lost if Splunk fails before indexing
+          them. Name it only for a HEC without indexer acknowledgment (Splunk
+          Cloud).
+        type: string
+        default: indexer
+        validations:
+          - type: inclusion
+            value: indexer,accepted
+      - name: splunk.ack.pollInterval
+        description: |-
+          SplunkAckPollInterval is the longest wait between two acknowledgment
+          polls. Polls start after 50 ms and back off to it.
+        type: duration
+        default: 1s
+        validations: []
+      - name: splunk.ack.timeout
+        description: |-
+          SplunkAckTimeout is how long a request waits for its ack id to report
+          true before it is sent again (at-least-once: the resend may duplicate
+          events in Splunk). After maxRetries resends the write fails with
+          `http.preset.ack_timeout`.
+        type: duration
+        default: 2m
+        validations: []
+      - name: splunk.host
+        description: SplunkHost sets the host of every event.
+        type: string
+        default: ""
+        validations: []
+      - name: splunk.index
+        description: 'SplunkIndex sets the index of every event (empty: the token''s default).'
+        type: string
+        default: ""
+        validations: []
+      - name: splunk.source
+        description: SplunkSource sets the source of every event.
+        type: string
+        default: ""
+        validations: []
+      - name: splunk.sourcetype
+        description: SplunkSourcetype sets the sourcetype of every event.
+        type: string
+        default: ""
+        validations: []
+      - name: validateConnection
+        description: ValidateConnection sends a HEAD request when opening the connector to check if the connection works.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.batch.delay
+        description: Maximum delay before an incomplete batch is written to the destination.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets written to the destination.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.burst
+        description: |-
+          Allow bursts of at most X records (0 or less means that bursts are not
+          limited). Only takes effect if a rate limit per second is set. Note that
+          if `sdk.batch.size` is bigger than `sdk.rate.burst`, the effective batch
+          size will be equal to `sdk.rate.burst`.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.perSecond
+        description: Maximum number of records written per second (0 means no rate limit).
+        type: float
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.record.format
+        description: |-
+          The format of the output record. See the Conduit documentation for a full
+          list of supported formats (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+        type: string
+        default: opencdc/json
+        validations: []
+      - name: sdk.record.format.options
+        description: |-
+          Options to configure the chosen output record format. Options are normally
+          key=value pairs separated with comma (e.g. opt1=val2,opt2=val2), except
+          for the `template` record format, where options are a Go template.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and decode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and decode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []

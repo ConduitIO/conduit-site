@@ -68,7 +68,7 @@ import Tooltip from '@mui/material/Tooltip';
 
 :::note Built in to Conduit v0.23
 
-Conduit v0.23 bundles this connector at v0.25.2. Since v0.25.0 it has a Debezium output
+Conduit v0.23 bundles this connector at v0.26.0. Since v0.25.0 it has a Debezium output
 mode (the `debezium.*` settings, off by default, with the `debezium.encode`
 processor and the Kafka destination) that writes the change events Debezium
 Postgres writes; see
@@ -81,8 +81,9 @@ A source that sets `logrepl.import.debeziumOffset` is refused with
 before you set it: set without the conditions it lists, it can lose records
 silently.
 
-v0.25.2 stops at things earlier versions skipped or changed silently, so an
-existing pipeline can fail on its first start or at its next `TRUNCATE`:
+v0.25.2 and v0.26.0 stop at things earlier versions skipped or changed
+silently, so an existing pipeline can fail on its first start or at its next
+`TRUNCATE`:
 
 - A `TRUNCATE` stops the logical replication source with
   `postgres.source.truncate_refused`, and a publication that does not publish
@@ -95,30 +96,36 @@ existing pipeline can fail on its first start or at its next `TRUNCATE`:
   a standby a slot past the saved position, is refused
   (`postgres.source.slot_identity_unverified`,
   `postgres.source.slot_identity_unverifiable`).
+- A session whose `extra_float_digits` is not 3 after the connector set it (a
+  pooler that drops startup parameters, for example) stops the source with
+  `postgres.source.float_digits_unpinned` (v0.26.0). Earlier versions read
+  rounded floats in that case.
 
-Each fix is in the connector's
-[Upgrading to v0.25.2](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.25.2/README.md#upgrading-to-v0252).
+The v0.25.2 fixes are in the connector's
+[Upgrading to v0.25.2](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.26.0/README.md#upgrading-to-v0252),
+and the v0.26.0 change in its
+[v0.26.0 release notes](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.26.0/docs/releases/v0.26.0.md).
 
 :::
 
 ## Latest release
 
-- [conduit-connector-postgres_0.25.2_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Darwin_arm64.tar.gz)
-- [conduit-connector-postgres_0.25.2_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Darwin_x86_64.tar.gz)
-- [conduit-connector-postgres_0.25.2_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Linux_arm64.tar.gz)
-- [conduit-connector-postgres_0.25.2_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Linux_i386.tar.gz)
-- [conduit-connector-postgres_0.25.2_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Linux_x86_64.tar.gz)
-- [conduit-connector-postgres_0.25.2_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Windows_arm64.tar.gz)
-- [conduit-connector-postgres_0.25.2_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Windows_i386.tar.gz)
-- [conduit-connector-postgres_0.25.2_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/conduit-connector-postgres_0.25.2_Windows_x86_64.tar.gz)
-- [postgres_v0.25.2_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_darwin_amd64.tar.gz)
-- [postgres_v0.25.2_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_darwin_amd64.tar.gz.sigstore.json)
-- [postgres_v0.25.2_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_darwin_arm64.tar.gz)
-- [postgres_v0.25.2_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_darwin_arm64.tar.gz.sigstore.json)
-- [postgres_v0.25.2_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_linux_amd64.tar.gz)
-- [postgres_v0.25.2_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_linux_amd64.tar.gz.sigstore.json)
-- [postgres_v0.25.2_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_linux_arm64.tar.gz)
-- [postgres_v0.25.2_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.25.2/postgres_v0.25.2_linux_arm64.tar.gz.sigstore.json)
+- [conduit-connector-postgres_0.26.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Darwin_arm64.tar.gz)
+- [conduit-connector-postgres_0.26.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-postgres_0.26.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Linux_arm64.tar.gz)
+- [conduit-connector-postgres_0.26.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Linux_i386.tar.gz)
+- [conduit-connector-postgres_0.26.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Linux_x86_64.tar.gz)
+- [conduit-connector-postgres_0.26.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Windows_arm64.tar.gz)
+- [conduit-connector-postgres_0.26.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Windows_i386.tar.gz)
+- [conduit-connector-postgres_0.26.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/conduit-connector-postgres_0.26.0_Windows_x86_64.tar.gz)
+- [postgres_v0.26.0_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_darwin_amd64.tar.gz)
+- [postgres_v0.26.0_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_darwin_amd64.tar.gz.sigstore.json)
+- [postgres_v0.26.0_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_darwin_arm64.tar.gz)
+- [postgres_v0.26.0_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_darwin_arm64.tar.gz.sigstore.json)
+- [postgres_v0.26.0_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_linux_amd64.tar.gz)
+- [postgres_v0.26.0_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_linux_amd64.tar.gz.sigstore.json)
+- [postgres_v0.26.0_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_linux_arm64.tar.gz)
+- [postgres_v0.26.0_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.26.0/postgres_v0.26.0_linux_arm64.tar.gz.sigstore.json)
 
 ## Description
 
@@ -671,8 +678,7 @@ the old rows by hand.
 ### Delete With a Missing Key
 
 **Symptom.** The pipeline fails and keeps failing after restarts with
-`postgres.replica_identity.excludes_key: delete on table "<table>" (WAL LSN <a>, in the
-transaction that commits at LSN <b>) arrived without a value for key column ...`.
+`postgres.replica_identity.excludes_key: delete on table "<table>" (WAL LSN <a>, in the transaction that commits at LSN <b>) arrived without a value for key column ...`.
 The replication slot retains WAL while it is stuck.
 
 **Diagnosis.** The table's `REPLICA IDENTITY` was changed while the pipeline was
@@ -878,8 +884,7 @@ snapshot and CDC.
 | Years before 1 BC or after 9999 AD | Postgres text, for example `0044-03-15 12:00:00 BC`. | As above, up to what 64-bit microseconds hold; beyond that the same error. |
 | Arrays, ranges, multiranges of these | Element and bound values as above. | Not supported by the Avro schema. |
 
-A range or multirange is a JSON object `{"Lower":...,"Upper":...,"LowerType":105,
-"UpperType":101,"Valid":true}`, and a multirange is an array of them. `LowerType` and
+A range or multirange is a JSON object `{"Lower":...,"Upper":...,"LowerType":105, "UpperType":101,"Valid":true}`, and a multirange is an array of them. `LowerType` and
 `UpperType` are the ASCII codes of the bound kind: `105` (`i`) inclusive, `101` (`e`)
 exclusive, `85` (`U`) unbounded (the bound is `null`), `69` (`E`) empty range. Bounds
 follow the rules above. Arrays of `tsmultirange`, `tstzmultirange` and `datemultirange`
@@ -888,6 +893,20 @@ are emitted as the Postgres text of the array.
 If the source halts with `postgres.source.temporal_not_representable`, set
 `logrepl.withAvroSchema` to `false`. Removing the row does not help a change that is
 already in the WAL, because it is read again after every restart.
+
+### Float Columns and `extra_float_digits`
+
+`real` (`float4`) and `double precision` (`float8`) values are exact in every record. Postgres
+writes a float as text with 6 (`float4`) or 15 (`float8`) digits when `extra_float_digits` is 0,
+which Supabase's image and some roles, databases and poolers set, and that text is not the stored
+value (`3.4028235e+38` becomes `3.40282e+38`). Change data capture always reads that text, and the
+snapshot does when the URL sets `default_query_exec_mode=simple_protocol`. So the connector starts
+every connection with `extra_float_digits=3`, overriding the server, database, role and a value in
+the URL, and reads the setting back. If the session still reports another value (a pooler that
+drops the startup parameter and swallows `SET`), the connection is refused with
+`postgres.source.float_digits_unpinned` instead of delivering rounded values, and a snapshot with
+text results checks the setting again inside its transaction. Connect to Postgres directly, or
+through a session-mode pooler, or run `ALTER ROLE <role> SET extra_float_digits = 3`.
 
 ### json and jsonb Columns
 
@@ -1297,8 +1316,7 @@ If there is no key, the record will be simply appended.
 ### Keys, columns and acknowledgements
 
 - **Upsert key.** With a structured record key (or a raw key that is a JSON object),
-  a create, update or snapshot record is `INSERT ... ON CONFLICT (<key columns>) DO
-  UPDATE SET` every other field of the record. The key columns must carry a primary
+  a create, update or snapshot record is `INSERT ... ON CONFLICT (<key columns>) DO UPDATE SET` every other field of the record. The key columns must carry a primary
   key or unique constraint, otherwise Postgres rejects the statement. When a record has
   no field besides its key columns (a table whose columns are all key columns), the
   statement is `ON CONFLICT DO NOTHING`, so a redelivery is a no-op.
@@ -1412,8 +1430,7 @@ any record anyway.
 ### Column type changes on a running pipeline
 
 By default the destination describes every statement on the connection that
-runs it (pgx's `describe_exec` query mode), so after `ALTER TABLE ... ALTER
-COLUMN ... TYPE` the next write uses the new column types. A value the new
+runs it (pgx's `describe_exec` query mode), so after `ALTER TABLE ... ALTER COLUMN ... TYPE` the next write uses the new column types. A value the new
 type cannot hold exactly fails the write instead of being converted.
 
 The cached modes, `cache_statement` and `cache_describe`, are opt-in. They

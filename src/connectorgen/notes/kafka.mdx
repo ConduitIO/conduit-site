@@ -1,6 +1,6 @@
 :::note Built in to Conduit v0.23
 
-Conduit v0.23 bundles this connector at v0.20.1. Its `mirror` destination
+Conduit v0.23 bundles this connector at v0.21.0. Its `mirror` destination
 setting (Kafka to Kafka, keeping key, value, headers, partition and timestamp)
 fails closed where earlier releases carried on:
 
@@ -18,10 +18,19 @@ fails closed where earlier releases carried on:
   written.
 
 Each code, its cause and its fix are in the connector's
-[mirror runbook](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.20.1/docs/operations/kafka-mirror.md).
+[mirror runbook](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.21.0/docs/operations/kafka-mirror.md).
 `conduit migrate kafka-connect` now turns mirror mode on for a
 `MirrorSourceConnector`; see
 [Migrating from Kafka Connect](/docs/using/guides/migrate-kafka-connect#kafka-to-kafka-mirrormaker).
+
+v0.21.0 also changes headers outside mirror mode. The destination now writes
+the headers the source emitted, so consumers of a destination topic see headers
+they did not see before; remove `kafka.header.*`, `kafka.headers` and
+`kafka.headers.marker` with a processor to send none. The source adds
+`kafka.headers`, the ordered list of every header. A malformed header list is
+refused (`KAFKA_HEADERS_INVALID`, `KAFKA_HEADERS_CONFLICT`,
+`KAFKA_HEADERS_MARKER_INVALID`). See the connector's
+[v0.21.0 release notes](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.21.0/docs/releases/v0.21.0.md).
 
 The destination also writes the message plans that
 [Debezium-compatible output](/docs/using/guides/debezium-compatible-output)
