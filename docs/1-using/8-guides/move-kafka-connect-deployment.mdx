@@ -18,6 +18,15 @@ Conduit built from `main` at commit `6ba6b87cc` (the v0.23 line: built-in Postgr
 v0.25.2, built-in Kafka connector v0.20.1), Debezium 2.7.4.Final on Kafka Connect, Postgres
 16 and Kafka 7.9.1.
 
+That build is 30 commits before the v0.23.0 release, which bundles Postgres connector
+v0.26.0 and Kafka connector v0.21.0. The walkthrough has not been re-run on v0.23.0, so
+version strings in the output differ from what you will see. Of the changes in between, the
+ones that touch this lab are listed in the
+[v0.23.0 release notes](https://github.com/ConduitIO/conduit/blob/v0.23.0/docs/releases/v0.23.0.md):
+the Postgres source refuses a session whose `extra_float_digits` it cannot pin to 3
+(`postgres.source.float_digits_unpinned`), and a source halted with
+`postgres.schema_drift.halt` now leaves the pipeline `degraded` instead of recovering.
+
 Time: about an hour, most of it reading.
 
 ## What works today
@@ -25,7 +34,7 @@ Time: about an hour, most of it reading.
 Some of the steps you would want are not built yet. This table says which, so you do not
 find out in the middle of a cutover.
 
-| Step | State on `main` |
+| Step | State in v0.23.0 |
 | --- | --- |
 | Export connector configs, `conduit kc lint` | Works. |
 | `conduit migrate kafka-connect` | Works. For a Debezium Postgres connector it writes a Debezium-mode pipeline, `stopped`, with six blocking entries. You check what each one asks, name the codes, and it writes the pipeline `running` (Parts 4 and 6). |
@@ -37,14 +46,8 @@ find out in the middle of a cutover.
 
 ## Before you start
 
-You need Docker with Compose, `psql`, `jq`, Python 3, Go (to build Conduit), and a Conduit
-binary. Until v0.23 is released, build one from `main`:
-
-```shell
-git clone https://github.com/ConduitIO/conduit
-cd conduit
-go build -o conduit ./cmd/conduit
-```
+You need Docker with Compose, `psql`, `jq`, Python 3, and Conduit v0.23.0 or later. See
+[Installing and running](/docs/installing-and-running) to install it.
 
 Put `conduit` on your `PATH`. The lab uses these ports on `127.0.0.1`:
 
@@ -550,7 +553,7 @@ postgres.import.delivery_unconfirmed: logrepl.import.debeziumOffset is set witho
 This was captured on an earlier build of this lab, by giving a pipeline a
 `logrepl.import.debeziumOffset` with the real offset from above and placeholder identity
 values: the check runs once the setting parses, before any connection. The bundled Postgres
-connector, v0.25.2, builds the same message. It applies to every start,
+connector, v0.26.0, builds the same message (it is unchanged since v0.25.2). It applies to every start,
 including a pipeline that imported an offset with an older release and still carries the
 setting. Setting `confirmNoSkippedRecords: true` without having verified every condition, the
 broker side included, can lose records silently. Nothing in Conduit can check them.
