@@ -3,44 +3,83 @@ title: 'Generate a pipeline from a description (preview)'
 sidebar_label: 'Generate from a description (preview)'
 ---
 
-`conduit generate` turns a plain-language description of a pipeline into a pipeline
-configuration file. It asks an LLM provider you configure for a candidate, checks the
-candidate with the same offline validator `conduit pipelines validate` uses, checks that
-it does what you asked, and writes it to a file. It never deploys anything.
+`conduit generate` turns a short description of a pipeline into a pipeline configuration
+file. It asks an LLM provider you configure for a candidate, checks the candidate with the
+same offline validator `conduit pipelines validate` uses, checks that it does what you asked,
+and writes it to a file. It never deploys anything.
 
 ```shell
-conduit generate "read from postgres and write new rows to s3 as json"
+conduit generate "copy all records from postgres to s3"
 ```
 
-:::caution[Preview — review what it writes]
-`conduit generate` is a preview in v0.20. It is reliable at choosing connectors but often
-leaves out processor steps you asked for (a filter, a field rename, an encoding). Treat its
-output as a first draft: read the file, fill in real connection values, and run it through
+:::caution[Preview: plain pipelines only, review what it writes]
+`conduit generate` is a preview. It produces plain connector-to-connector pipelines only and
+accepts one request shape (see [What it accepts](#what-it-accepts)). It cannot yet check which
+field a processor removes or what a filter lets through, so it refuses any request to remove,
+mask, filter or reshape data rather than write a pipeline that might quietly keep it. Treat
+its output as a first draft: read the file, fill in real connection values, and run it through
 `validate` and `dry-run` before you deploy it.
-
-Measured with Claude Sonnet 5 (`claude-sonnet-5`) on the 28-request benchmark corpus, three
-passes, medians:
-
-| Measure | Result |
-|---|---|
-| Generated configs that pass validation | 100% |
-| Configs that match the request's intent | 64–68% (target: 70%) |
-| Requests that need only connectors | 45/45 match (15 requests × 3 passes) |
-| Requests that need at least one processor | 8/39 match (13 requests × 3 passes) |
-
-These numbers come from one model on a small corpus; other models and other requests will
-differ. From v0.20.1 a weekly evaluation tracks them. The corpus is described in
-[the benchmark doc](https://github.com/ConduitIO/conduit/blob/main/docs/generate-benchmark.md);
-the per-request results are in
-[ConduitIO/conduit#2928](https://github.com/ConduitIO/conduit/pull/2928).
-
-**Correction (2026-10-12):** the semantic-match and processor figures above understate
-`conduit generate`. Our scorer did not accept processor names written with the `builtin:` prefix,
-which is the form the prompt tells the model to use, so some correct pipelines were scored as
-missing a processor. Rescoring the same recorded outputs with the fixed scorer moves the corpus from
-18 to 22 of 28 matched requests. The validation result is unaffected. Corrected numbers, measured
-on fresh runs, will be in the v0.20.1 release notes.
 :::
+
+## What it accepts
+
+Before any provider call, the request must be exactly this shape, in English:
+
+```text
+<verb> [all] [<noun>] from <connector> [<name>] to <connector> [<name>]
+```
+
+| Slot | Allowed |
+|---|---|
+| `<verb>` | `copy`, `move`, `sync`, `send`, `stream`, `replicate`, `archive`, `backup` |
+| `<noun>` | `data`, `records`, `rows`, `events`, `messages`, `objects`, `files`, `changes` |
+| `<connector>` | a built-in connector, or an alias such as `pg`, `postgresql` or `redpanda` |
+| `<name>` | `table`, `topic`, `bucket`, `collection`, `index`, `queue`, `file` or `path`, then one plain name |
+
+A name is letters, `_`, `-` and `.`, with no digits and no word that could select or protect
+records (`top`, `first`, `new`, `live`, `archive`, `ssn` and similar). A trailing `.` is
+ignored.
+
+Accepted:
+
+```text
+copy all records from postgres to s3
+stream events from postgres table orders to kafka topic orders_copy
+replicate changes from pg table customers to kafka topic customers
+backup objects from s3 bucket invoices to file path invoices.jsonl
+```
+
+Refused with `generate.sensitive_intent_unsupported` (exit 2):
+
+| Request | Not understood |
+|---|---|
+| `copy archived customers from postgres to s3` | `archived`, `customers` (a modifier before the noun) |
+| `send 10 rows from postgres to s3` | `10` (a number) |
+| `read from postgres and write to kafka` | `read`, `and`, `write` (another wording) |
+| `copy all records from postgres to s3 without the ssn column` | `without`, `the`, `ssn`, `column` (a trailing clause) |
+| `copy all records from postgres table top_orders to s3` | `top_orders` (a selector word in the name) |
+
+The error message lists the words that did not fit. The check over-refuses on purpose: a
+false refusal costs one rephrased request, while a false pass could copy a whole table when
+you asked for a subset. There is no flag to bypass it. To remove a field or filter rows,
+generate the plain pipeline, add the processor by hand (for example a `field.exclude` on
+`.Payload.After.<field>` and `.Payload.Before.<field>`) and run `conduit pipelines validate`.
+
+The generated pipeline is checked too. It is refused, and not written, if it contains:
+
+- a processor other than `builtin:unwrap.debezium`, `builtin:unwrap.kafkaconnect`,
+  `builtin:unwrap.opencdc`, `builtin:json.encode`, `builtin:json.decode`,
+  `builtin:avro.encode` and `builtin:avro.decode`, or one of those with a condition or a field
+  setting (a bare processor name is rewritten to its `builtin:` form);
+- a connector setting outside a short list of connection and location settings (URL, servers,
+  table, topic, bucket, region, path, prefix, credentials as `${ENV}` references, and
+  `format: json` on the s3 destination); every `sdk.*`, delivery, batching, retry,
+  compression, record-selection, record-format and template setting is refused;
+- a dead-letter-queue block.
+
+A pipeline whose source and destination name the same resource (the same Kafka topic on the
+same servers, the same Postgres URL and table, the same file path, an S3 bucket with one prefix
+inside the other) is refused with `generate.self_loop`, because it would read what it writes.
 
 ## What it does
 
@@ -51,22 +90,23 @@ on fresh runs, will be in the v0.20.1 release notes.
    on: a candidate that references a connector or processor that does not exist fails
    validation. A candidate that does not pass is never shown or written.
 4. **Checks intent.** A deterministic check (not a second model call) compares the
-   candidate with your request: is the source and destination what you named, is the
-   direction right, is there a processor for a filter you asked for. It catches the
-   obvious wrong-connector and swapped-direction cases, not every subtle mismatch.
+   candidate with your request: are the source and destination what you named, is the
+   direction right. It catches the wrong-connector and swapped-direction cases. It also
+   applies the processor, setting and self-loop checks in
+   [What it accepts](#what-it-accepts).
 5. **Retries with the findings** when validation or the intent check fails, up to
    `--max-retries` provider calls in total (default `3`, including the first). Every
    retry is a real provider call you pay for.
 6. **Writes the file** and prints it with the next steps: `validate`, `dry-run`,
-   `repair`, `deploy`.
+   `repair`, `deploy`. Every success states that each record is copied unchanged and that
+   no masking, filtering or transformation was applied.
 
 There is no `--deploy`, `--apply` or `--yes` flag. Deploying a generated pipeline is the
 same explicit [`conduit pipelines deploy`](/docs/using/pipelines/deploy-apply) step a
 hand-written one needs.
 
 The candidate is grounded in **built-in** connectors. A pipeline that needs a standalone
-connector or processor can still reference one (`standalone:<name>`), but the command
-cannot check that it is installed; `conduit pipelines validate` and `conduit run` will.
+connector or processor is outside what `generate` writes; write that part by hand.
 
 ## Providers
 
@@ -129,7 +169,14 @@ envelope. On success:
   "command": "generate",
   "ok": true,
   "summary": {"attempts": 1, "maxRetries": 3, "connectors": 2, "processors": 0, "tokensUsed": 1834},
-  "result": {"provider": "anthropic", "model": "", "path": "postgres-to-s3.yaml", "pipeline": "version: \"2.2\"\n..."},
+  "result": {
+    "provider": "anthropic",
+    "model": "",
+    "path": "postgres-to-s3.yaml",
+    "pipeline": "version: \"2.2\"\n...",
+    "recordsUnchanged": true,
+    "notice": "Every record is copied unchanged. No masking, filtering or transformation was applied, and generate cannot add or verify one."
+  },
   "error": null
 }
 ```
@@ -165,7 +212,9 @@ Every failure means no file was written. Branch on the code, not the message.
 | `generate.provider_error` | 3 | The provider call failed: network, timeout, rate limit, or an auth rejection. | Check the key, the network, or the Ollama server; retry. |
 | `generate.parse_failed` | 1 | The provider replied, but no reply contained a readable pipeline configuration within the retry budget. | Retry, or try another model or provider. |
 | `generate.validate_failed` | 2 | A candidate parsed but never passed validation within the retry budget. | Read the findings in the error; rephrase the request or write the missing part by hand. |
-| `generate.semantic_mismatch` | 2 | A candidate validated but did not match the request (wrong connector, swapped direction, missing filter). | Say more precisely what the source, destination and filter are. |
+| `generate.sensitive_intent_unsupported` | 2 | The request is not the accepted shape or not in English, or the candidate has a processor, connector setting or dead-letter-queue block outside the allowlist. See [What it accepts](#what-it-accepts). | Describe only the move in the accepted shape; add any processor by hand. |
+| `generate.self_loop` | 2 | The candidate's source and destination name the same resource. | Point one side elsewhere. |
+| `generate.semantic_mismatch` | 2 | A candidate validated but did not match the request (wrong connector, swapped direction). | Name the source and destination connectors precisely. |
 | `generate.ambiguous_prompt` | 2 | The request is empty, names one role for two different connectors, or the result's connectors could not be traced to anything in the request. | Name the source and the destination. |
 | `generate.destination_exists` | 2 | The output file already exists. | Re-run with `--force` or a different `--out`. |
 
@@ -176,13 +225,13 @@ An unknown `--provider` value is `common.invalid_argument` (exit 2). Exit codes 
 
 ```shell
 # Let the command pick the one configured provider
-conduit generate "read from postgres and write new rows to s3 as json"
+conduit generate "copy all records from postgres to s3"
 
 # Choose the output file
-conduit generate "stream orders from postgres into kafka, only orders over 100" --out orders.yaml
+conduit generate "stream events from postgres table orders to kafka topic orders_copy" --out orders.yaml
 
 # Choose the provider and get machine-readable output
-conduit generate "sync kafka into postgres" --provider anthropic --json
+conduit generate "sync messages from kafka to postgres" --provider anthropic --json
 
 # Then check and deploy it like any other pipeline
 conduit pipelines validate orders.yaml

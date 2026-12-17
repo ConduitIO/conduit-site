@@ -1,0 +1,244 @@
+---
+title: "Kafka Connect REST API"
+---
+
+Conduit can serve the part of the Kafka Connect REST API that the Kafka Connect
+Terraform provider and Kafka UI call, so those tools keep working when the
+runtime behind them is Conduit. A connector created through it becomes an
+ordinary Conduit pipeline, but of the real connector classes only the JDBC sink
+can be created through it today: see
+[Creating and changing a connector](#creating-and-changing-a-connector).
+
+It is off by default, and it never shares the HTTP API's port. Strimzi
+`KafkaConnector` resources are **not** supported: Strimzi reconciles a
+`KafkaConnector` only against a `KafkaConnect` cluster it deploys itself.
+
+## Turn it on
+
+```shell
+conduit run --api.kafka-connect.address 127.0.0.1:8083
+```
+
+| Setting | Meaning |
+| --- | --- |
+| `api.kafka-connect.address` | Where the listener serves. Empty (the default) serves nothing. `8083` is the port most tools expect. |
+| `api.kafka-connect.delete-mode` | `refuse` (default) or `soft`. See [Deleting a connector](#deleting-a-connector). |
+| `api.token`, `api.token-file` | The same token as the other APIs. A non-loopback address needs one. |
+
+Each setting also has an environment variable, `CONDUIT_API_KAFKA_CONNECT_ADDRESS`
+and `CONDUIT_API_KAFKA_CONNECT_DELETE_MODE`.
+
+Credentials are `Authorization: Bearer <token>`, or HTTP Basic with any user name
+and the token as the password (the Terraform client and Kafka UI send Basic).
+`GET /` and `GET /health` need no credentials, because a pod probe cannot send a
+token. With no token configured the listener accepts any client, which is
+allowed only on a loopback address. A non-loopback address with no token makes
+Conduit refuse to start with `kc.rest.insecure_bind` (config path
+`api.kafka-connect.address`). Set `api.token-file`, or bind to `127.0.0.1:8083`;
+in Kubernetes, bind to the pod address and restrict the Service with a
+NetworkPolicy.
+
+The listener applies the HTTP API's `Host` and `Origin` checks: on a loopback
+bind, a request whose `Host` is not a loopback name or that carries a browser
+`Origin` is refused with `403` and `api.host_forbidden` or
+`api.origin_forbidden`. Add a name to `api.http.allowed-hosts` for a local proxy.
+
+Secrets are not returned. A config value under a secret key (a name ending in
+`password`, `secret`, `token`, `key` and the like) or holding a credential, such
+as a URL with `user:password@`, shows as `[hidden]`. A config-provider reference
+such as `${file:/secrets/db:password}` is a pointer, not a secret, and is
+returned as sent.
+
+## What is served
+
+| Group | Endpoints |
+| --- | --- |
+| Read | `GET /`, `GET /health`, `GET /connector-plugins`, `GET /connectors` (with `expand=status` and `expand=info`), and per connector `GET /connectors/{name}`, `/config`, `/status`, `/tasks`, `/tasks/{id}/status`, `/topics` |
+| Create and update | `POST /connectors`, `PUT /connectors/{name}/config` |
+| Lifecycle | `PUT .../pause`, `.../resume`, `.../stop`, `POST .../restart`, `POST .../tasks/{id}/restart` |
+| Delete | `DELETE /connectors/{name}` |
+| Conduit extras | `GET /conduit/connectors?state=deleted` or `orphaned`, `GET /conduit/connectors/{name}/report`, `DELETE /conduit/connectors/{name}/retained` |
+
+`GET /connector-plugins` lists the connector classes `conduit migrate
+kafka-connect` has rules for. A class that is listed is not a class a create
+accepts; see below. A connector has exactly one task, because Conduit runs one source or
+one destination per pipeline.
+
+Errors use Kafka Connect's body, `{"error_code": 404, "message": "..."}`.
+Refusals made by Conduit add `conduit_code`, `config_path` and `suggestion`.
+
+These Kafka Connect endpoints are not served and answer `501` with
+`kc.rest.not_implemented`: connector offsets (`GET`, `PATCH`, `DELETE
+/connectors/{name}/offsets`), `PUT /connectors/{name}/topics/reset`,
+`PUT /connector-plugins/{class}/config/validate`, and `/admin/loggers`.
+
+## Creating and changing a connector
+
+`POST /connectors` and `PUT /connectors/{name}/config` translate the config with
+the rules of [`conduit migrate kafka-connect`](/docs/using/guides/migrate-kafka-connect)
+and, only when the translation has no blocking finding the request does not
+accept, create or update one pipeline, `kc-<name>` (the name lowercased, runs of
+other characters as one dash). The Conduit API and CLI show that pipeline like
+any other. Status codes are Kafka Connect's: `201` with a `Location` header for
+a create (a `PUT` of an unknown name creates), `200` for an update, and `409`
+for a `POST` of a name that exists. `GET .../config` returns the config exactly
+as it was sent, plus `name`.
+
+A request is refused, never accepted and run as something else:
+
+| Refusal | Status | Meaning |
+| --- | --- | --- |
+| `kc.connector_class_unsupported` | 400 | The class has no mapping. Kafka Connect answers `500`; Conduit answers `400` because a `500` tells a client to retry. |
+| `kc.rest.translation_blocked` | 400 | The translation has a blocking finding that no header accepts. The first three findings are in `message`, and every finding (code, config path, reason, fix, and whether a header accepts it) is in `report`; `unacceptable_codes` lists the codes no header accepts. |
+| `kc.rest.gap_acceptance_required` | 400 | Every blocking finding left can be accepted by name, and the request did not name them all. `report` gives each one's `accept_header`; the body's `accept_header` accepts them all. Not retryable: resend with the header, or change the config. |
+| `kc.rest.accept_gap_code_invalid` | 400 | The `Conduit-Accept-Gap-Codes` header names a code that accepts nothing, an empty code, or is too long. |
+| `kc.rest.gap_reacceptance_required` | 400 | A stored acceptance no longer covers the translation (a rule upgrade added a finding with an accepted code, or the record predates stored findings). Read the listed findings and resend with the header. |
+| `kc.rest.literal_secret` | 400 | A secret key holds the secret itself. Use a config-provider reference, such as `${file:/path/to/secrets.properties:password}`. |
+| `kc.rest.hidden_value` | 400 | A value is `[hidden]` and there is no stored value to keep. Send the real value as a config-provider reference. |
+| `kc.rest.connector_class_missing` | 400 | The config has no `connector.class`. |
+| `kc.rest.name_invalid` | 400 or 409 | `400` when the name is empty, over 100 characters, or has no letter or digit. `409` when the name maps to a pipeline that already exists and belongs to another connector (`A_b` and `a-b` both become `kc-a-b`); choose a name that differs by more than case and punctuation. |
+
+### Accepting named gaps
+
+Some blocking findings are gaps you can decide to live with: the pipeline runs,
+and one stated thing differs from Kafka Connect. `conduit migrate kafka-connect`
+accepts one with `--accept-gaps --accept-gap-code <code>`. Over REST the same
+decision is one request header on `POST /connectors` or
+`PUT /connectors/{name}/config`:
+
+```text
+Conduit-Accept-Gap-Codes: kc.default_differs,kc.delivery_semantics_differ
+```
+
+- Only the codes it names are accepted. There is no blanket accept: a finding no
+  code accepts (`kc.setting_required`, `kc.key_unsupported` and most others)
+  still refuses the request with `kc.rest.translation_blocked`.
+- The codes are the ones `--accept-gap-code` takes: `kc.smt_unsupported`,
+  `kc.smt_class_unverified`, `kc.smt_converter_default`, `kc.smt_debezium_output`,
+  `kc.debezium_mode_refused`, `kc.publication_unverified`,
+  `kc.output_shape_differs`, `kc.resume_unavailable`, `kc.offsets_not_migrated`,
+  `kc.default_differs`, `kc.delivery_semantics_differ`,
+  `kc.write_method_differs` and `kc.document_id_differs`. A code the config does
+  not need is ignored; any other code is `kc.rest.accept_gap_code_invalid`.
+- Read each finding's reason before you name its code: accepting it means the
+  pipeline does what the reason says.
+- An accepted create is logged at `WARN`, the pipeline's description ends with
+  `Gaps accepted over REST by Conduit-Accept-Gap-Codes: <codes>.`, `GET
+  /conduit/connectors/{name}/report` lists them in `acceptedGaps`, and the
+  response carries `Warning: 199 conduit "kc.gaps_accepted"`.
+- The acceptance belongs to the config and the findings it was given for. The
+  same config sent again without the header (what Strimzi and Terraform do on
+  every reconcile) keeps it. A changed config names its codes again.
+
+A stock Kafka Connect client does not send the header, so for those tools every
+real class below is refused.
+
+**No real connector class is accepted without naming its gaps**, and with the
+header only the JDBC sink can be created today, by naming `kc.default_differs`
+(and `kc.delivery_semantics_differ` for an upsert). Every other class carries a
+finding no code accepts. A config with a plain secret meets
+`kc.rest.literal_secret` first.
+
+| Class | Blocked by, whatever the config says |
+| --- | --- |
+| `io.debezium.connector.postgresql.PostgresConnector` | The findings of its migration: the output it writes, where the pipeline starts, the Debezium version (`kc.setting_required`, which no header accepts). |
+| `io.debezium.connector.mysql.MySqlConnector` | `kc.output_shape_differs`: NULL and DECIMAL values are coerced. |
+| `io.confluent.connect.jdbc.JdbcSourceConnector` | `kc.output_shape_differs`: the pipeline writes OpenCDC records, not the connector's flat rows. |
+| `io.confluent.connect.jdbc.JdbcSinkConnector` | `kc.default_differs`, `kc.delivery_semantics_differ`: how a tombstone, a key change and `pk.mode=none` are written. Every combination of its modes is refused. |
+| `io.confluent.connect.elasticsearch.ElasticsearchSinkConnector` | `kc.setting_required`: the cluster version, which no Kafka Connect key states. |
+| `io.confluent.connect.s3.S3SinkConnector` | `kc.output_shape_differs`: object names and layout. |
+| `org.apache.kafka.connect.mirror.MirrorSourceConnector` | `kc.offsets_not_migrated`, `kc.output_shape_differs`. |
+
+Run `conduit migrate kafka-connect` on the same config to see the same findings
+as a report, and `--accept-gaps` (with `--accept-gap-code` where the report
+asks) to write the pipeline.
+
+An update of a running connector is one atomic change. The pipeline is stopped
+and waited for (in-flight records drained, positions saved), the new config is
+imported in one store transaction while every start of that pipeline is refused,
+and the pipeline starts again. An update of a stopped connector leaves it
+stopped. An update the translation refuses touches nothing. A `PUT` that sends
+`[hidden]` for a secret keeps the stored value.
+
+If a `PUT` would drop a source that holds a stored position, it is refused with
+`409` and `provisioning.position_reset_refused` and the connector keeps running
+on its old config. There is no opt-in on this path. A request that finds a
+position only after it stopped the pipeline answers `503` with
+`provisioning.refused_pipeline_not_restarted`; nothing was applied, and
+`PUT /connectors/{name}/resume` starts it on its old config.
+
+A write that cannot get the pipeline's lock, or that arrives while the pipeline
+is starting or recovering, answers `409` `kc.rest.conflict_retry`. Nothing was
+changed; retry. See [configuration changes](/docs/using/other-features/config-writes).
+
+## Pause, resume, stop, restart
+
+`pause` and `stop` stop the pipeline gracefully and wait for it, so when they
+answer, in-flight records are drained and positions are saved. Conduit has one
+graceful stop, so the two differ only in the status reported (`PAUSED` or
+`STOPPED`). `resume` starts the pipeline from its stored position. `restart`
+stops and starts it again; with `includeTasks` or `onlyFailed` it answers `202`
+with the status, otherwise `204`. A connector that was paused or stopped is not
+started by a restart, and restarting a pipeline in recovery backoff answers
+`409` `kc.rest.conflict_retry`.
+
+## Deleting a connector
+
+Kafka Connect keeps the offsets of a deleted connector, so one created again
+under the same name resumes. Deleting a Conduit pipeline deletes its position,
+so a connector created again would read its source from the start and deliver
+every row again, with no error. Nothing here does that unless the caller says so.
+
+`--api.kafka-connect.delete-mode` picks what `DELETE /connectors/{name}` does to
+a connector whose pipeline holds a position. A connector that never ran is
+deleted normally (`204`) in both modes.
+
+| Mode | `DELETE` of a connector that has run |
+| --- | --- |
+| `refuse` (default) | `409` `kc.rest.delete_discards_offsets`. Nothing is stopped or deleted. |
+| `soft` | Stops the pipeline gracefully, keeps the pipeline and its position, hides the connector (`404` on every read) and answers `204`. |
+
+In either mode, the header `X-Conduit-Discard-Offsets: true` deletes the pipeline
+and its position. The answer carries `Warning: 299 conduit "offsets discarded"`.
+
+**The Terraform provider cannot send that header**, so in `refuse` mode it
+cannot delete a connector that has run; use `soft` for it. Strimzi is not
+supported, and this is one reason: a `KafkaConnector` has no finalizer, so
+deleting the resource removes it from Kubernetes at once, the operator keeps
+sending `DELETE` and getting `409`, and the pipeline keeps running with no
+resource describing it. No data is lost or duplicated, but the intent (stop it)
+is not carried out. That is why the refusal is loud: an ERROR log line per
+refused call, `conduit_kcrest_delete_refused_total`, and
+`GET /conduit/connectors?state=orphaned`. To stop an orphaned pipeline without
+deleting it, `PUT .../stop` or `conduit pipelines stop`.
+
+In `soft` mode, creating the connector again (`POST` or `PUT .../config`) with an
+identical config starts it from the retained position. A different config
+answers `409` `kc.rest.retained_offsets_mismatch`, naming the keys that differ,
+and starts nothing. Send the original config, or `X-Conduit-Discard-Offsets: true`,
+or `DELETE /conduit/connectors/{name}/retained`, which discards the old pipeline
+and position and logs it.
+
+A soft-deleted pipeline is still a pipeline: a Postgres source keeps its
+replication slot (and, with `logrepl.autoCleanup` off, retains WAL), and a Kafka
+source keeps its consumer-group seat. Watch `conduit_kcrest_soft_deleted_connectors`
+and `GET /conduit/connectors?state=deleted`. Conduit never reaps a soft-deleted
+connector, and retained offsets never expire.
+
+## Other errors
+
+| Code | Status | Cause and fix |
+| --- | --- | --- |
+| `kc.rest.not_implemented` | 501 | The endpoint exists in Kafka Connect and is not served. Use the Conduit API or CLI. |
+| `kc.rest.store_unavailable` | 503 | The Conduit database cannot be read. Fix it and retry. `GET /health` stays `200` because it does not read the database. |
+| `kc.rest.store_version_unsupported` | 409 | One connector's record was written by a newer Conduit, after a rollback. Run the version that wrote it. The pipeline keeps running either way. |
+| `api.unauthenticated` | 401 | Send the API token as a Bearer token, or as the HTTP Basic password. |
+
+## Metrics
+
+`conduit_kcrest_requests_total`, `conduit_kcrest_request_seconds`,
+`conduit_kcrest_translation_blocked_total`, `conduit_kcrest_delete_refused_total`,
+`conduit_kcrest_literal_secret_refused_total` and
+`conduit_kcrest_soft_deleted_connectors`. See [Metrics](/docs/using/other-features/metrics#metrics-added-in-v023).
+
+![scarf pixel conduit-site-docs-using-guides](https://static.scarf.sh/a.png?x-pxid=53743422-c614-4e45-acaa-f1f9f604321e)

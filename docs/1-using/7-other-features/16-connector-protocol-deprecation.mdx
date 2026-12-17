@@ -1,0 +1,72 @@
+---
+title: 'Deprecated connector protocol versions'
+sidebar_label: 'Connector protocol deprecation'
+---
+
+Conduit talks to a standalone connector over the connector protocol. It offers
+protocols v1, v2 and v3 and uses the newest one both sides support. A connector
+built with `conduit-connector-sdk` v0.16 or earlier supports at most v2.
+Protocol v3 carries structured values exactly (`int64`, `uint64`, bytes and
+decimals); on v2, a value that would be rounded is refused rather than rounded.
+
+Protocols v2 and v1 are deprecated, under the policy announce, warn, remove:
+
+| | Protocol v2 | Protocol v1 |
+| --- | --- | --- |
+| Announced | v0.21 | v0.23 |
+| Warns when a plugin negotiates it | v0.23 | v0.23 |
+| Removed, no earlier than | v0.24 | v0.25 |
+
+Until the removal release a v1 or v2 plugin works exactly as before. Built-in
+connectors do not negotiate a protocol and never warn.
+
+## The warning
+
+Once per plugin and version per process, Conduit logs:
+
+```text
+connector plugin negotiated deprecated protocol v2; it still works and will stop loading no earlier than v0.24: ...
+```
+
+with `code=connector.protocol_deprecated`, `plugin_name`, `plugin_version`,
+`plugin_path`, `protocol_version`, `current_protocol_version` and
+`removal_release`. The metric
+`conduit_plugin_protocol_deprecated{plugin,plugin_version,protocol_version}` is
+`1` for that plugin and `0` for a plugin on the current protocol, so a plugin
+missing from the metric was not loaded. To list every plugin that still needs a
+move:
+
+```text
+conduit_plugin_protocol_deprecated == 1
+```
+
+## Moving a connector off v1 and v2
+
+**Go connectors.** Protocol v3 arrives with `conduit-connector-sdk` v0.17.0,
+which needs `conduit-connector-protocol` v0.11.0 or later.
+
+1. Bump the SDK (`go get github.com/conduitio/conduit-connector-sdk@latest`, then
+   `go mod tidy`).
+2. Rebuild the binary and replace it in the `connectors.path` directory.
+3. Run the SDK acceptance tests. They exercise the connector over the negotiated
+   protocol.
+4. Restart Conduit and check that the warning is gone and the metric reads `0`.
+
+For a third-party Go connector, upgrade to a release built on SDK v0.17.0 or
+later, or ask its maintainer for one.
+
+**The Python SDK** offers only protocol v2 today, so every Python connector
+warns, and nothing you can change on your side clears it. **The Kafka Connect
+wrapper** speaks protocol v1 in its latest release and warns with the v1 removal
+release, v0.25. Neither has a protocol v3 release yet; both are tracked in
+[#3512](https://github.com/ConduitIO/conduit/issues/3512). Protocol v2 is not
+removed before the Python SDK has moved.
+
+A plugin in another language negotiates whatever its SDK implements. No pipeline
+needs a config change, and a rebuild does not touch a pipeline's positions or
+state.
+
+## What v0.23 does not change
+
+After the removal release, a plugin that negotiates a removed protocol is
+refused at load instead of warned about. That release's notes will say so.

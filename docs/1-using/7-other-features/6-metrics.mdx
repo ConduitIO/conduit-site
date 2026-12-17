@@ -45,4 +45,47 @@ locally, you can fetch metrics by navigating to
   use [promhttp](https://pkg.go.dev/github.com/prometheus/client_golang/prometheus/promhttp),
   Prometheus' official package for instrumentation of HTTP servers.
 
+## Metrics added in v0.23
+
+These are exposed on the same `/metrics` endpoint.
+
+| Metric | Type | Labels | What it tells you |
+| --- | --- | --- | --- |
+| `conduit_pipeline_recoveries_total` | Counter | `pipeline_name`, `cause` | Recoveries of a pipeline, by cause (`nack_no_progress`, `nack`, `other`). See [pipeline recovery](/docs/using/other-features/pipeline-recovery#a-record-that-keeps-failing-poison-records). |
+| `conduit_source_ack_backlog` | Gauge | `component_id` | Positions a source has acknowledged that its plugin has not yet received. |
+| `conduit_source_ack_backlog_bytes` | Gauge | `component_id` | The same backlog in position bytes. |
+| `conduit_source_ack_backlog_bytes_cap` | Gauge | `component_id` | The byte bound the backlog is admitted against. |
+| `conduit_source_ack_wait_seconds` | Histogram | `component_id`, `reason` | Time an acknowledgement waited for the backlog to drain. `reason` is `count` or `bytes`. Recorded only for an ack that waited. |
+| `conduit_source_ack_flush_on_wait` | Gauge | `component_id` | `1` while an ack that waits on the byte bound asks the persister to flush. |
+| `conduit_source_position_bytes_max` | Gauge | `component_id` | The largest source position seen, in bytes. |
+| `conduit_source_ack_accounting_errors_total` | Counter | `component_id` | Times the backlog counters were clamped or healed after drifting. |
+| `conduit_persister_commit_seconds` | Histogram | `store` | Duration of state-store commits. A p99 above one second means the store is slow; see [Storage](/docs/using/other-features/storage). |
+| `conduit_orchestrator_write_lock_wait_seconds` | Histogram | `op` | Time a configuration change waited for its pipeline's lock. See [configuration changes](/docs/using/other-features/config-writes#orchestratorpipeline_config_busy). |
+| `conduit_orchestrator_write_lock_refusals_total` | Counter | `op` | Configuration changes refused with `orchestrator.pipeline_config_busy`. |
+| `conduit_plugin_protocol_deprecated` | Gauge | `plugin`, `plugin_version`, `protocol_version` | `1` for a standalone connector on a [deprecated protocol](/docs/using/other-features/connector-protocol-deprecation). |
+| `conduit_kcrest_requests_total` | Counter | `route`, `method`, `code` | Requests to the [Kafka Connect REST API](/docs/using/guides/kafka-connect-rest-api). |
+| `conduit_kcrest_request_seconds` | Histogram | `route` | Duration of those requests. |
+| `conduit_kcrest_translation_blocked_total` | Counter | `class`, `code` | Create or update requests refused because the translation had a blocking finding. |
+| `conduit_kcrest_delete_refused_total` | Counter | none | `DELETE` requests refused with `kc.rest.delete_discards_offsets`. |
+| `conduit_kcrest_literal_secret_refused_total` | Counter | none | Requests refused because a secret key held a plain value. |
+| `conduit_kcrest_soft_deleted_connectors` | Gauge | none | Connectors deleted in `soft` mode whose pipelines and positions are still held. |
+
+### The source ack backlog
+
+A source whose plugin acknowledges slower than Conduit delivers acks used to
+buffer the waiting positions without a limit, which could run Conduit out of
+memory. On both engines, Conduit now holds at most 40,000 positions or 128 MiB of
+position bytes per source, whichever is reached first, plus one acknowledgement
+larger than either. A source at the limit waits for its plugin to take acks, so
+the pipeline runs at the plugin's ack rate and memory stays bounded. Neither
+number is configurable.
+
+This is not a fault: it means the plugin's ack rate is the pipeline's
+bottleneck. The log says so at most once a minute per source:
+`source ack backlog full: pipeline running at the connector's ack rate`.
+Positions of a Postgres source grow with the number of tables it reads, so a
+source with many tables can reach the byte bound well before 40,000 positions.
+A wait cancelled by a stop returns `CONNECTOR_SOURCE_ACK_WAIT_CANCELED` and is
+treated as a stop, not as the pipeline's error.
+
 ![scarf pixel conduit-site-docs-using-other-features](https://static.scarf.sh/a.png?x-pxid=8c8ff6d5-2756-41a3-b4ca-3ca2be381842)
