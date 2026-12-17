@@ -68,17 +68,18 @@ the source with a coded error: `elasticsearch.source.payload_unencodable`, `elas
   `bytea_output = hex`), so a server with another `DateStyle` no longer stops the default mode.
 
 **Breaking or behaviour changes**
-- **`postgres.source.primary_key_changed`:** a primary key that changed since the saved position, or that changes
-  while the pipeline runs, now stops the source, single-column tables included. v0.26.0 kept keying on the old
-  columns. Recovery is a re-snapshot of the table (README, "Primary Key Changed").
-- **`postgres.source.key_change_unsupported`:** a key-changing update stops the source when the old key cannot be
-  carried: a key column whose type is not in the carried list (for example a float, an array, `inet`, `citext`,
-  `money`, `jsonb`), a `DEFERRABLE` primary key, text that is not valid UTF-8, or an unchanged TOASTed value. This
+- **`postgres.source.primary_key_changed`:** in the default mode, a primary key that changed since the saved
+  position, or that changes while the pipeline runs, now stops the source, single-column tables included. v0.26.0
+  kept keying on the old columns. Recovery is a re-snapshot of the table (README, "Primary Key Changed").
+- **`postgres.source.key_change_unsupported`:** in the default mode, a key-changing update stops the source when the
+  old key cannot be carried: a key column whose type is not in the carried list (for example a float, an array,
+  `inet`, `citext`, `money`, `jsonb`), a `DEFERRABLE` primary key, text that is not valid UTF-8, or an unchanged TOASTed value. This
   includes single-column tables. README "Update That Changes a Primary Key" is the runbook.
 - The destination refuses a key change whose destination key column type differs from the source's
   (`postgres.destination.old_key_type_mismatch`), and an update whose key no longer matches its old key, for example
   after a processor rewrote the key (`postgres.destination.old_key_mismatch`).
-- Positions gain format version 7; v0.26.0 reads them. The Debezium mode is unchanged.
+- Positions gain format version 7; v0.26.0 reads them. The Debezium mode's behaviour on a primary key change is as
+  in v0.26.0.
 
 **Upgrade steps**
 - A composite table on a position written by v0.26.0 or earlier is refused once with
