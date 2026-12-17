@@ -201,10 +201,4 @@ v0.20.0, a pipeline that was stopped, by a user or by Conduit shutting down, is 
 
 See [Statuses](/docs/using/pipelines/statuses#what-a-stop-does-to-the-status).
 
-:::note Known issue
-On the default engine, if a source fails at the moment Conduit is shutting down, shutdown can hang
-([#2969](https://github.com/ConduitIO/conduit/issues/2969)). No data is lost: kill the process, and the unacknowledged
-records are replayed on restart. A fix is planned for v0.20.1.
-:::
-
 ![scarf pixel conduit-site-docs-what-is-core-concepts](https://static.scarf.sh/a.png?x-pxid=8d2e502f-e2dd-43ab-a1c1-7a00ac3b0d68)
