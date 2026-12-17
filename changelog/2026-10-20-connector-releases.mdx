@@ -40,8 +40,8 @@ Affected: change capture with a large backlog of settled objects (more than `cdc
 **Breaking or behaviour changes**
 - The source refuses to open on S3 Express directory buckets and on stores without `ListObjectVersions` (`s3.source.store_unsupported`), and when the uploads listing is denied (`s3.source.multipart_listing_denied`).
 - A store that does not support conditional writes fails destination writes with `s3.destination.conditional_writes_unsupported`, which names the setting.
-- `lookbackPeriod`: 0 is accepted but can lose records, 1s to 29s is deprecated and logs `s3.source.lookback_short`, 30s to 24h is supported.
-- v0.11.2: a same-second upload now holds back settling (log code `s3.source.cut_held_same_second`, a warning every 15 minutes after the first 15) until it completes or reaches `cdc.maxPendingUploadAge`; after that it is tracked, not dropped. Older uploads that share their second with nothing are logged at error level as `s3.source.stale_upload_ignored`: abort them or add an `AbortIncompleteMultipartUpload` lifecycle rule.
+- `lookbackPeriod`: 0 is accepted and loses records; do not set 0 (it is still accepted at v0.17.0). 1s to 29s is deprecated and logs `s3.source.lookback_short`, 30s to 24h is supported.
+- v0.11.2: a same-second upload now holds back settling (log code `s3.source.cut_held_same_second`, a warning every 15 minutes after the first 15) until it completes or reaches `cdc.maxPendingUploadAge`; after that it is tracked, not dropped. Older uploads that share their second with nothing are logged at error level as `s3.source.stale_upload_ignored`: abort them or add an `AbortIncompleteMultipartUpload` lifecycle rule. From v0.14.0 such an upload stops the source instead (`s3.source.upload_past_max_age`).
 - v0.11.2 known remaining risk, duplicates only: a multipart upload that completes while a poll runs can be delivered twice if the source is killed right after that record, and a position written by v0.11.0 to v0.11.2 that tracks an upload which ends while the source is stopped can deliver an earlier object of the same key once more.
 
 ### Postgres v0.14.5, v0.17.0, v0.17.1, v0.17.2
@@ -118,7 +118,7 @@ v0.5.0 replaces two silent value corruptions with halts, and v0.5.2 fixes a halt
 - v0.14.0: moves to the protocol-v3 stack (`conduit-connector-sdk` v0.17.0, `conduit-commons` v0.10.0, `conduit-connector-protocol` v0.11.0).
 - v0.14.1: the default topic template, `{{ index .Metadata "opencdc.collection" }}`, is resolved with a direct metadata read instead of running the template per record. A missing or empty key still fails with "topic not found on record".
 - v0.14.2: batched writes no longer wait out the producer linger (10ms by default since franz-go v1.20). Acks, ordering and error semantics are unchanged.
-- v0.14.2: the standalone binary moves off `conduit-commons` v0.11.0, which the release commit says is affected by GHSA-fhm8-v27h-q65j and GHSA-2cr9-8q6v-733r.
+- v0.14.2 moves from `conduit-commons` v0.10.0 to v0.12.0, which fixes GHSA-fhm8-v27h-q65j and GHSA-2cr9-8q6v-733r (v0.9.0 up to v0.12.0 are affected). GHSA-2cr9-8q6v-733r can drop map keys or values when decoding Avro nested unions, without an error.
 
 **Breaking or behaviour changes**
 - Mirror mode: the destination topic must already exist and have at least as many partitions as the source topic, or the first record fails with `KAFKA_PARTITION_COUNT_MISMATCH`; a record whose partition is missing fails with `KAFKA_PARTITION_OUT_OF_RANGE`. `mirror` requires `acks: all` and rejects `deliveryTimeout` and a user-set `sdk.record.format`. Keep the default error policy on a mirror pipeline: a DLQ with `window-size: 0` or a nack threshold above 0 turns a configuration error into lost records.
@@ -146,6 +146,24 @@ v0.5.0 replaces two silent value corruptions with halts, and v0.5.2 fixes a halt
 **What changed**
 - The file generator copies its payload per record. Every record, and both `before` and `after` of an update, shared the same bytes, so a consumer that modified one record's payload changed all of them.
 - The combined generator's positions are unique. With 12 or more collections, two generators could produce the same position (generator 1 at count 11 and generator 11 at count 1 were both `111`); the parts are now joined with `:`.
-- Moves to `conduit-commons` v0.12.0 and `conduit-connector-sdk` v0.17.2, off `conduit-commons` v0.8.0, which the release commit says is affected by GHSA-fhm8-v27h-q65j and GHSA-2cr9-8q6v-733r.
+- Moves to `conduit-commons` v0.12.0 and `conduit-connector-sdk` v0.17.2, off v0.8.0, which GHSA-fhm8-v27h-q65j and GHSA-2cr9-8q6v-733r affect (v0.8.0 up to v0.8.3).
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Elasticsearch v0.6.0, v0.6.1 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Elasticsearch v0.7.0.
+- Kafka v0.14.0, v0.14.1 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Kafka v0.14.2.
+- MySQL v0.5.0 to v0.5.2 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): MySQL v0.6.0.
+- Postgres v0.14.5 (`conduit-commons` v0.6.0, all four): Postgres v0.18.0; no v0.14.x release is fixed.
+- Postgres v0.17.0 to v0.17.2 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Postgres v0.18.0.
+- S3 v0.11.0 to v0.11.2 (`conduit-commons` v0.8.2, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): S3 v0.12.0.
+
+Kafka, Postgres and S3 are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

@@ -17,10 +17,21 @@ The first release of the pgvector connector, a destination that writes embedding
 
 **What changed**
 - New destination. Main settings: `url`, `table`, `dimension`, `vectorColumn`, `keyColumn`, `metadataColumn` and `sourceKeyColumn`.
-- At `Open`, the destination checks that the table and vector column exist, that the column is a `vector`, that its declared dimension matches `dimension`, and that `keyColumn` has a unique constraint. Each failure has its own error code.
+- At `Open`, for a fixed (non-templated) `table`, the destination checks that the table and vector column exist, that the column is a `vector`, that its declared dimension matches `dimension`, and that `keyColumn` has a unique constraint. Each failure has its own error code.
 - Writes are upserts on the key column (`INSERT ... ON CONFLICT ... DO UPDATE`), replacing the vector and metadata. A batch is one transaction; if any record fails, nothing in the batch is written or acknowledged.
 - Each row also stores a `source_key` (from the `ai.chunk.source_key` metadata by default). A delete removes every row with that `source_key`, so all chunks derived from a source record are removed, even after re-chunking produced fewer chunks. A record without a source key fails with `pgvector.missing_source_key`.
 - The connector runs the SDK acceptance suite.
 - Dependency updates to `grpc`, `x/text` and `pgx` to clear reachable vulnerabilities.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version this release is built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- pgvector v0.1.0 (`conduit-commons` v0.6.0, all four): pgvector v0.2.0.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

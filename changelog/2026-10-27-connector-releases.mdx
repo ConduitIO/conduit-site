@@ -29,7 +29,8 @@ New releases of the File, Log and Generator connectors. **The File source no lon
 
 **Upgrade steps**
 - Run `chmod 600` on output files created by earlier versions.
-- v0.11.0 uses a new position format that includes the file's identity. Offset-only positions from v0.10.x are accepted when the offset is within the file and follows a newline, with a `FILE_POSITION_UNVERIFIABLE` warning; if the file was rotated while you upgraded, the first offset bytes of the current file are skipped. Otherwise the source refuses to start with `FILE_POSITION_UNVERIFIABLE`.
+- v0.11.0 uses a new position format that includes the file's identity. Offset-only positions from v0.10.x are accepted when the offset is within the file and follows a newline, with a `FILE_POSITION_UNVERIFIABLE` warning. Otherwise the source refuses to start with `FILE_POSITION_UNVERIFIABLE`.
+- **Data-loss risk on upgrade (not fixed as of v0.14.0):** a v0.10.x position has no file identity. If the file was rotated between the last v0.10.x run and the first v0.11.0 start, v0.11.0 skips the first *offset* bytes of the new file and only logs `FILE_POSITION_UNVERIFIABLE`. Before upgrading, stop the pipeline and make sure the file is not rotated until v0.11.0 has delivered a record. If that warning names an inode other than the file you stopped on, reset the position and re-read.
 - v0.10.x cannot read the new positions. Downgrading from v0.11.0 needs the pipeline's position reset.
 
 **Breaking or behaviour changes**
@@ -60,9 +61,25 @@ v0.7.7 (a patch on the v0.7.x line) and v0.8.0 contain the same logging changes.
 
 **What changed**
 - The fixes from v0.10.8 for Conduit v0.20.x, cut from v0.10.7 with its dependencies: the file generator copies its payload per record (records shared the same bytes, so changing one changed all of them), and the combined generator's positions are unique with 12 or more collections.
+- v0.10.9 keeps v0.10.7's `conduit-commons` v0.8.0, which the advisories below affect. Built into Conduit v0.20.7 it uses Conduit's fixed v0.8.3; as a standalone plugin, use v0.10.10.
 
 ### Dependency and CI releases
 
 - [Generator v0.10.10](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.10): re-release of the v0.10.8 code, so the newest tag is the current line again instead of the v0.10.9 backport; no code change since v0.10.8.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- File v0.10.11, v0.11.0 (`conduit-commons` v0.8.0, all four): File v0.12.0.
+- Generator v0.10.9 (`conduit-commons` v0.8.0, all four): Generator v0.10.10.
+- Log v0.7.7, v0.8.0 (`conduit-commons` v0.8.0, all four): Log v0.9.0.
+
+File, Generator and Log are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

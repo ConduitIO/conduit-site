@@ -63,6 +63,7 @@ v0.15.0 includes the fixes released in [v0.14.3](https://github.com/ConduitIO/co
 
 **What changed in v0.16.0**
 - **The destination acked schema-drift markers without proof (#418).** In v0.15.0 the destination skipped and acked, without writing, any record whose metadata had `postgres.schema.drift=true`, including a real row from another source or processor. It now skips a marker only when its position, written by the Postgres source, names it as a marker. A marker-shaped record without that position stops the pipeline with `postgres.destination.drift_marker_unverified`. Marker positions carry a new `schema_drift_marker` field (position format version 3), which older builds ignore.
+- **Who was affected by the v0.15.0 drift-marker ack:** pipelines that wrote to the v0.15.0 Postgres destination where a record that was not a drift marker carried `postgres.schema.drift=true`. That can happen when a processor sets or copies that metadata, when a source turns it into metadata (for example Kafka headers written by an earlier pipeline), or when it was set by hand. Markers emitted by the Postgres source carry no row, so skipping them lost nothing. v0.15.0 logged each skip only at Debug (`skipping schema-drift marker record at the destination`). If any pipeline config or processor sets that key, re-send the affected tables (re-snapshot) after upgrading to v0.16.0 or later.
 - **Column type changes no longer convert values silently (#367, fixed in #422).** After `ALTER TABLE ... ALTER COLUMN ... TYPE` on a running pipeline, the destination kept sending values typed for the old column and Postgres converted them (5/2 into a column changed to `integer` was stored as 3). The destination now describes each statement before it runs it, so such a value fails the write.
 - Moves to `conduit-connector-sdk` v0.17.0, `conduit-commons` v0.10.0 and `conduit-connector-protocol` v0.11.0. The plugin offers connector protocol v3 (lossless structured values) and falls back to v2 when Conduit does not support it.
 - Fewer per-record allocations when decoding CDC changes (#430).
@@ -85,7 +86,7 @@ v0.15.0 includes the fixes released in [v0.14.3](https://github.com/ConduitIO/co
 - **Kafka Connect S3 sink partitioners (#1054).** New destination setting `partitioner` (`none` by default, `default`, `field`, `time`, `hourly`, `daily`) with `partitioner.fields`, `partitioner.pathFormat`, `partitioner.duration`, `partitioner.timezone`, `partitioner.timestampExtractor` and `partitioner.timestampField`. With `prefix: topics` the key layout matches the Kafka Connect S3 sink's directories; file names differ. `partitioner: none` writes what v0.9.5 writes.
 - **`bytearray` format and gzip compression (#1053).** `format: bytearray` writes payload bytes with a separator; a record without a payload fails with `s3.destination.null_value`. `compression` accepts `none` or `gzip` for `json` and `bytearray`, and `none`, `gzip` or `snappy` for Parquet (default `gzip`, unchanged output).
 - The `aws.pathStyle` hint is no longer logged for real AWS S3 endpoints (#1028).
-- Go 1.26.9, `conduit-commons` v0.7.0 (no more `hamba/avro`), and `conduit-connector-sdk` v0.16.1, which fixes a 60-second stall on graceful stop when the last record exactly filled a batch and a batcher deadlock.
+- Go 1.26.9, `conduit-commons` v0.8.0 (no more `hamba/avro`), and `conduit-connector-sdk` v0.16.1, which fixes a 60-second stall on graceful stop when the last record exactly filled a batch and a batcher deadlock.
 
 **Breaking or behaviour changes**
 - The destination no longer sends `AES256` on every write. With no setting, objects get the bucket's default encryption; on AWS that is SSE-S3 unless the bucket is configured otherwise. If you relied on the implicit `AES256`, set `aws.serverSideEncryption: AES256`. **On S3-compatible stores without a default encryption configuration (MinIO, for example), objects are now stored unencrypted unless the setting is given.**
@@ -114,5 +115,23 @@ v0.15.0 includes the fixes released in [v0.14.3](https://github.com/ConduitIO/co
 **What changed**
 - The destination buffers writes and flushes once per `Write` call instead of one system call per record (#129). The buffer is flushed before `Write` returns, so records are acked only after their bytes are written, and `Teardown` flushes before closing. Output is byte-identical.
 - GitHub Actions are pinned by commit SHA.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Elasticsearch v0.5.0 (`conduit-commons` v0.8.0, all four): Elasticsearch v0.7.0.
+- File v0.10.10 (`conduit-commons` v0.8.0, all four): File v0.12.0.
+- MySQL v0.4.0 (`conduit-commons` v0.8.0, all four): MySQL v0.6.0.
+- Postgres v0.15.0 (`conduit-commons` v0.8.0, all four): Postgres v0.18.0.
+- Postgres v0.16.0 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Postgres v0.18.0.
+- S3 v0.10.0 (`conduit-commons` v0.8.0, all four): S3 v0.12.0.
+
+File, Postgres and S3 are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

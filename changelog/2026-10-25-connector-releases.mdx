@@ -71,4 +71,15 @@ New releases of the Postgres, MySQL, Kafka and S3 connectors. **Postgres v0.17.5
 - When the host supplies a network dialer, every connection the connector opens, including the credential providers, goes through it. Without one nothing changes.
 - Moves to the protocol-v3 stack: `conduit-connector-protocol` v0.11.1, `conduit-connector-sdk` v0.17.2, `conduit-commons` v0.13.0 (from protocol v0.10.0, SDK v0.16.1 and commons v0.8.2).
 
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version this release is built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Postgres v0.17.5 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Postgres v0.18.0.
+
+Postgres is also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
+
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

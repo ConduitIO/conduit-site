@@ -46,11 +46,15 @@ Security and dependencies:
 - `DELETE` and primary-key-changing `UPDATE` no longer carry `Payload.Before` under `REPLICA IDENTITY DEFAULT` or `USING INDEX`. Set `REPLICA IDENTITY FULL` if you need the old row.
 - Unchanged TOASTed columns are omitted, not NULL. A destination that replaces the whole row must treat a missing field as unchanged; the Postgres destination does.
 - Unconstrained `numeric` is a string under Avro, and the table's schema gets a new version on the first record after the upgrade. A consumer must handle `"NaN"`, `"Infinity"` and `"-Infinity"`.
-- The destination no longer checks that a column is numeric. A decimal string is stored in any column whose text input accepts it, including `boolean`, `date`, `timestamp` and `json`, which is a silent coercion if a schema maps a numeric field to the wrong column. Rows written earlier by the old rounding are not repaired and need a re-sync.
+- **Open gap, not fixed as of v0.27.0:** the destination no longer checks that a column is numeric, so a decimal string is stored in any column whose text input accepts it: `1` becomes `true` in a `boolean`, `20261012` becomes a `date`, `12345` becomes an `interval`. No error is raised. Before upgrading, check that every numeric field your records carry maps to a numeric column. Rows written earlier by the old rounding (2.50 stored as 3) are not repaired and need a re-sync. Fix in progress: [conduit-connector-postgres#542](https://github.com/ConduitIO/conduit-connector-postgres/pull/542).
 
 **Upgrade steps**
 - No change to the position format. Rolling back to v0.14.3 re-exposes the fixes above.
-- Known issues listed in the release: #383 (an `UPDATE` that leaves a TOASTed column unchanged halts under `REPLICA IDENTITY DEFAULT` with Avro on; workaround `REPLICA IDENTITY FULL`), #326, #386, #391, #392 and #402. See the release notes for each.
+- Known issues listed in the release: #383 (an `UPDATE` that leaves a TOASTed column unchanged halts under `REPLICA IDENTITY DEFAULT` with Avro on; workaround `REPLICA IDENTITY FULL`; still open), #326 (closed) and [#391](https://github.com/ConduitIO/conduit-connector-postgres/issues/391) (still open: the snapshot reads the zero of an unconstrained `numeric` as `0`, CDC as `0.000`).
+- Open issues that change data without an error:
+  - **[#402](https://github.com/ConduitIO/conduit-connector-postgres/issues/402):** an `int8` of 9223372036854775807 sent as a JSON number is stored as -9223372036854775808 on amd64. Fixed in v0.15.0; the v0.14.x line is still affected.
+  - **[#386](https://github.com/ConduitIO/conduit-connector-postgres/issues/386):** an `UPDATE` that changes the primary key leaves the old row in the destination. Fixed in v0.27.0; check destinations for duplicate rows under old keys.
+  - **[#392](https://github.com/ConduitIO/conduit-connector-postgres/issues/392):** a NULL `uuid` is emitted as `""`. Not fixed.
 
 ### Elasticsearch v0.4.1
 
@@ -67,7 +71,7 @@ Security and dependencies:
 **Breaking or behaviour changes**
 - Pipelines that were silently dropping documents now report the error and stop (default policy) or send the record to the DLQ. Look at the error; it is usually a mapping problem.
 - Delivery is at-least-once. Documents after a rejected one in the same batch may already be stored and are sent again. Keyed records are upserts by document ID and are overwritten; a keyless record that is re-sent is stored twice.
-- Known limitation (#169): routing is not supported. A delete sent without the routing a document was written with gets a 404 from the wrong shard, is treated as a successful delete, and the document stays. Do not rely on deletes for routed indexes yet.
+- **Open data-loss gap ([#169](https://github.com/ConduitIO/conduit-connector-elasticsearch/issues/169)), not fixed as of v0.7.0:** a delete is sent without routing. When a document was written with custom routing (by another writer, through a routed alias, or when you delete through the base index), Elasticsearch answers 404 from the wrong shard. The connector counts that as a successful delete and acks it, and the document stays. If any index this destination deletes from is routed, do not send deletes through this connector until #169 is fixed. To find stale documents, compare the document IDs in such indexes against the source. Fix in progress: [conduit-connector-elasticsearch#199](https://github.com/ConduitIO/conduit-connector-elasticsearch/pull/199).
 
 ### Kafka v0.12.6, v0.13.0
 
@@ -105,7 +109,14 @@ Patch release from the `release/v0.9.x` line. It ships in Conduit v0.20.1. Upgra
 **Upgrade steps**
 - After the snapshot, and after any restart or upgrade from v0.9.4, CDC delivers again every object modified within `lookbackPeriod` of the newest object. For a freshly bulk-loaded bucket that is the whole load a second time. Destinations must tolerate duplicates. Watch for `s3.source.dedupe_window_shrunk` after upgrading, and consider a lower `lookbackPeriod` (for example `30s`) for such pipelines.
 - Position format is unchanged. To roll back, install v0.9.4, which brings the skips back.
-- The release lists what CDC still cannot see (for example uploads that take longer than `lookbackPeriod`, and deletes in unversioned buckets) and open issues #1040, #1041, #1030, #1021 and #1022. The behaviour was tested against MinIO, not AWS.
+- **Open gaps in v0.9.5 (S3 CDC by listing can lose changes without an error):**
+  - an upload that takes longer than `lookbackPeriod`;
+  - deletes and overwrites in unversioned buckets;
+  - replica buckets that lag more than `lookbackPeriod`;
+  - versions superseded within one poll, undeletes and permanent deletes in versioned buckets.
+
+  v0.14.0 stops the source on the first two instead of skipping them (`s3.source.upload_past_max_age`, `s3.source.bucket_unversioned`). The others are still open. Listing mode still misses some changes without an error ([#1183](https://github.com/ConduitIO/conduit-connector-s3/issues/1183), [#1150](https://github.com/ConduitIO/conduit-connector-s3/issues/1150), both open). [conduit-connector-s3#1191](https://github.com/ConduitIO/conduit-connector-s3/pull/1191), merged and not yet released, makes listing mode refuse to start (`s3.source.listing_lossy`) unless `cdc.allowLossyListing: true` accepts these gaps by name. In v0.9.5 the destination can also overwrite acknowledged objects when two pipelines share a bucket and prefix (fixed in v0.11.0). If you need every change, use versioned buckets, do not share a destination prefix, do not set `lookbackPeriod: 0`, and move to v0.14.0 or later when your Conduit version allows it.
+- The release also listed issues #1040, #1041, #1021 and #1022, all closed since, and [#1030](https://github.com/ConduitIO/conduit-connector-s3/issues/1030), still open: the destination's output formats store only `Payload.After`, so the before image of an update or delete is dropped without an error (unchanged at v0.17.0). If a consumer needs the old row, do not rely on the S3 destination for it. The behaviour was tested against MinIO, not AWS.
 
 ### Dependency and CI releases
 
@@ -113,5 +124,26 @@ Patch release from the `release/v0.9.x` line. It ships in Conduit v0.20.1. Upgra
 - [Generator v0.10.7](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.7): Go 1.26.9, `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; no behaviour change.
 - [Log v0.7.6](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.6): Go 1.26.9, `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; no connector code change. Same SDK `Teardown` change as File v0.10.9.
 - [pgvector v0.1.1](https://github.com/ConduitIO/conduit-connector-pgvector/releases/tag/v0.1.1): Go 1.26.9, `conduit-commons` v0.8.0 and `conduit-connector-sdk` v0.15.0; no connector code change. Same SDK `Teardown` change as File v0.10.9.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Elasticsearch v0.4.1 (`conduit-commons` v0.6.0, all four): Elasticsearch v0.7.0.
+- File v0.10.9 (`conduit-commons` v0.8.0, all four): File v0.12.0.
+- Generator v0.10.7 (`conduit-commons` v0.8.0, all four): Generator v0.10.10.
+- Kafka v0.12.6 (`conduit-commons` v0.6.0, all four): Kafka v0.14.2; no v0.12.x release is fixed.
+- Kafka v0.13.0 (`conduit-commons` v0.8.0, all four): Kafka v0.14.2.
+- Log v0.7.6 (`conduit-commons` v0.8.0, all four): Log v0.9.0.
+- pgvector v0.1.1 (`conduit-commons` v0.8.0, all four): pgvector v0.2.0.
+- Postgres v0.14.4 (`conduit-commons` v0.6.0, all four): Postgres v0.18.0; no v0.14.x release is fixed.
+- S3 v0.9.5 (`conduit-commons` v0.6.0, all four): S3 v0.12.0.
+
+File, Generator, Kafka, Log, Postgres and S3 are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

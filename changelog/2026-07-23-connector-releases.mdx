@@ -21,9 +21,26 @@ New releases of the File, Generator, Kafka, Log and Postgres connectors. They ar
 - [Generator v0.10.6](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.6): re-release with signed-artifact fixes; no code change.
 - [Kafka v0.12.4](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.12.4): registry publish workflow; dependency updates, including `franz-go` 1.19.5 to 1.20.7, `kadm` 1.16.0 to 1.17.2, `conduit-commons` 0.5.4 to 0.6.0 and `conduit-connector-sdk` 0.14.0 to 0.14.1.
 - [Kafka v0.12.5](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.12.5): re-release with signed-artifact fixes; no code change.
-- [Log v0.7.4](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.4): registry publish workflow; `conduit-connector-sdk` 0.14.0 to 0.14.1.
+- [Log v0.7.4](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.4): registry publish workflow; `conduit-commons` 0.5.4 to 0.6.0 and `conduit-connector-sdk` 0.14.0 to 0.14.1.
 - [Log v0.7.5](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.5): re-release with signed-artifact fixes; no code change.
 - [Postgres v0.14.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.1): registry publish workflow; `hamba/avro` 2.29.0 to 2.30.0.
 - [Postgres v0.14.2](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.2): re-release with signed-artifact fixes; no code change.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- File v0.10.4 to v0.10.8 (`conduit-commons` v0.6.0, all four): File v0.12.0.
+- Generator v0.10.5, v0.10.6 (`conduit-commons` v0.6.0, all four): Generator v0.10.10.
+- Kafka v0.12.4, v0.12.5 (`conduit-commons` v0.6.0, all four): Kafka v0.14.2; no v0.12.x release is fixed.
+- Log v0.7.4, v0.7.5 (`conduit-commons` v0.6.0, all four): Log v0.9.0.
+- Postgres v0.14.1, v0.14.2 (`conduit-commons` v0.6.0, all four): Postgres v0.18.0; no v0.14.x release is fixed.
+
+File, Generator, Kafka, Log and Postgres are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

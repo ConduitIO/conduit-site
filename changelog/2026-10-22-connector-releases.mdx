@@ -33,6 +33,7 @@ New releases of the Postgres and Kafka connectors. **The Postgres source no long
 **Breaking or behaviour changes**
 - Pipelines that used to resume on a recreated slot now stop with a coded error. `logrepl.allowWALGap` defaults to `false` and is documented as data loss.
 - A slot dropped and recreated under the same name between runs is not caught by these releases. Postgres v0.17.5 adds that check.
+- The v0.14.x line (bundled with Conduit v0.20.x) never got this check: on v0.14.x, a slot dropped and recreated under the same name still skips changes without an error. Do not drop or recreate the slots of v0.14.x pipelines; if one was, re-snapshot.
 
 ### Kafka v0.15.0
 
@@ -47,5 +48,19 @@ New releases of the Postgres and Kafka connectors. **The Postgres source no long
 
 **Breaking or behaviour changes**
 - Pipelines with `saslMechanism` set and TLS disabled fail to start. The new `saslAllowPlaintext` parameter opts out; it exposes the credentials and logs a warning when used.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Postgres v0.14.6 (`conduit-commons` v0.6.0, all four): Postgres v0.18.0; no v0.14.x release is fixed.
+- Postgres v0.17.3, v0.17.4 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Postgres v0.18.0.
+
+Postgres is also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

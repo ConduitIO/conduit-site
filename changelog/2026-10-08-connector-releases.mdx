@@ -40,7 +40,7 @@ The first release since v0.3.1 in May 2023.
 - The destination can stop, restart and resume writes across reconnections (#74).
 - Connection names are generated when `connectionName` is empty. Before, every connection used the same default name, which caused problems with more than one active connection (#60).
 - Callbacks log server disconnections, reconnections and closed connections (#61).
-- Go 1.21, CI and maintenance updates, dependency updates, and a signed registry publish workflow.
+- Go 1.24, CI and maintenance updates, dependency updates, and a signed registry publish workflow.
 
 **Breaking or behaviour changes**
 - The source is pull-based. The source README at this version documents a `stream` parameter that v0.3.1 did not have; check your source configuration against it when upgrading.
@@ -68,11 +68,29 @@ The first release since v0.3.0 in September 2022.
 
 **What changed**
 - Configuration defaults are fixed (#15): an empty `host`, `port` or polling period now falls back to the default instead of being used as given.
-- Go 1.21, linter and CI updates, dependency updates, and a signed registry publish workflow.
+- Go 1.24, linter and CI updates, dependency updates, and a signed registry publish workflow.
 
 ### Dependency and CI releases
 
 - [MongoDB v0.3.1](https://github.com/ConduitIO/conduit-connector-mongo/releases/tag/v0.3.1): signed registry publish workflow and a weekly CI run; no code change.
-- [ClickHouse v0.1.1](https://github.com/ConduitIO/conduit-connector-clickhouse/releases/tag/v0.1.1): the first release since v0.1.0 in August 2023. Go 1.21, dependency updates, CI, and a signed registry publish workflow.
+- [ClickHouse v0.1.1](https://github.com/ConduitIO/conduit-connector-clickhouse/releases/tag/v0.1.1): the first release since v0.1.0 in August 2023. Go 1.24, dependency updates, CI, and a signed registry publish workflow. **The source in this release cannot open:** `Open` runs `SELECT ... LIMIT ?` without an argument and ClickHouse rejects it (`code: 62`, syntax error; reproduced on ClickHouse 25.3). It fails at the start and reads nothing. Fixed on `main` ([conduit-connector-clickhouse#275](https://github.com/ConduitIO/conduit-connector-clickhouse/pull/275)); the release that carries the fix, v0.2.0, is in progress.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- ClickHouse v0.1.1 (`conduit-commons` v0.6.0, all four): no fixed release yet; fix in progress for v0.2.0 ([conduit-connector-clickhouse#284](https://github.com/ConduitIO/conduit-connector-clickhouse/pull/284)).
+- MongoDB v0.3.1 (`conduit-commons` v0.6.0, all four): MongoDB v0.4.0.
+- NATS JetStream v0.3.2 (`conduit-commons` v0.5.4, all four): NATS JetStream v0.4.0.
+- Postgres v0.14.3 (`conduit-commons` v0.6.0, all four): Postgres v0.18.0; no v0.14.x release is fixed.
+- Redis v0.3.1 (`conduit-commons` v0.6.0, all four): Redis v0.4.0.
+- S3 v0.9.4 (`conduit-commons` v0.6.0, all four): S3 v0.12.0.
+
+Postgres and S3 are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
 
 ![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
