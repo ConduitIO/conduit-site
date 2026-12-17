@@ -1,0 +1,78 @@
+---
+slug: '2026-11-11-connector-releases'
+title: 'Connector releases: November 6 to November 11, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, file, http]
+---
+
+Postgres v0.21.0 and v0.21.1, File v0.13.0 and HTTP v0.5.0 were released. Postgres v0.21.1 fixes a correctness bug where a same-name table from another schema could be upserted over a configured table's rows; File v0.13.0 stops torn records after a kill and makes acknowledged writes durable; HTTP v0.5.0 stops deletes from being sent without their key.
+
+<!--truncate-->
+
+### Postgres v0.21.0, v0.21.1
+
+[v0.21.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.21.0) ·
+[v0.21.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.21.1) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**What changed**
+- v0.21.1 fixes a data-correctness bug (#424, #470). CDC named records, looked up key columns and keyed Avro subjects by the bare relation name. A reused publication (one that already exists under `logrepl.publicationName`, or the Debezium import-mode publication) can stream a table with the same name as a configured table from another schema. That table took the configured table's `opencdc.collection` and key column, and if both tables had `id`, its rows reached the destination keyed as the configured table's rows and upserted over them.
+  - Each configured table is now resolved to its relation OID and schema at start. Any other relation is named `<schema>.<table>` (its `opencdc.collection`, and with Avro on, new subjects `<schema>.<table>_payload` and `<schema>.<table>_key`), has an empty key, and is not snapshotted. Its first change logs a warning with `postgres.source.unconfigured_table`.
+  - If a configured table was moved to another schema and a new table took its name, and both are streamed, the source stops with `postgres.source.configured_table_ambiguous`. Restart the pipeline to resolve the name again. The release notes describe how to get the existing rows of the table that holds the name after the restart.
+- v0.21.0 fixes a source stop (#326, #466). With the default `logrepl.withAvroSchema: true`, a `NULL` in any nullable column failed to encode and stopped the source on that record, again after every restart, in snapshot and CDC. A column that is not `NOT NULL` is now the Avro union `["null", T]` with a default of `null`; `NOT NULL` columns, primary keys included, stay the plain type. A `NULL` in a `uuid` column, which used to be an empty string in the snapshot, is now `null`.
+- v0.21.0: `json` and `jsonb` are now Avro strings named `io.debezium.data.Json` instead of `bytes`, holding the exact text Postgres prints (#465). `json[]` and `jsonb[]` elements are the exact text of each element; before, they were parsed into Go maps and numbers, which reordered keys and rounded large numbers.
+- v0.21.0: new option `json.invalidUTF8` for json text that is not valid UTF-8 (possible only in a `SQL_ASCII` database). `base64` (default) delivers the base64 of the exact bytes and lists the column in the record metadata `postgres.json.raw_bytes` (and `postgres.json.raw_bytes.before` for `payload.before`). `halt` stops the source with `postgres.source.json_not_utf8`. The source never replaces, drops or skips such a value. This connector's destination decodes the listed columns and writes the bytes.
+- v0.21.0: an `UPDATE` that leaves a TOASTed column unchanged, with Avro on, now stops the source with `postgres.avro.unchanged_toast` instead of delivering a made-up `NULL`. The same record already stopped the source before; the stop now carries a code and a fix. Setting `REPLICA IDENTITY FULL` avoids it. At startup the connector warns with `postgres.avro.toast_identity` for each captured table at risk.
+- v0.21.1 is built with Go 1.26.11, which carries the fix for GO-2026-6859 (#469).
+- New codes: `postgres.avro.unchanged_toast`, `postgres.avro.toast_identity`, `postgres.avro.null_in_not_null_column`, `postgres.source.json_not_utf8`, `postgres.source.json_server_encoding`, `postgres.destination.json_raw_bytes_invalid` (v0.21.0); `postgres.source.configured_table_ambiguous`, `postgres.source.unconfigured_table` (v0.21.1).
+
+**Upgrade steps**
+- Upgrade is automatic. Positions, checkpoints and state are not touched.
+- v0.21.0 registers a new version of `<table>_payload` for each table with a nullable column. `T` to `["null", T]` is `BACKWARD` compatible only. Conduit's built-in registry and subjects Conduit creates in a Confluent registry (compatibility `NONE`) accept it. A subject created outside Conduit with `FORWARD` or `FULL` rejects it and the source stops with nothing acknowledged: relax the subject to `BACKWARD` for the upgrade, or upgrade the consumers first.
+- Consumers that read these fields as `T` must handle `null`, and consumers that expect json as bytes must accept a string. Processors that type-assert a json field to `[]byte` must accept `string`.
+- Upgrade the Postgres destination with the source or before it. An older destination writes the base64 text of a listed column instead of the bytes.
+- v0.21.1: if your publication covers only `tables` and you do not rename, move or replace configured tables while pipelines run, there is nothing to do. If it covers more, expect the new collection names and check what routes on `opencdc.collection`.
+
+**Breaking or behaviour changes**
+- v0.21.1: in a publication that covers tables outside `tables` (created by hand, `FOR ALL TABLES`, `FOR TABLES IN SCHEMA`, or the import-mode publication), those tables' CDC records change from `<table>` to `<schema>.<table>`. The Postgres destination with its default template reports `postgres.destination.table_not_found` for them. Add them to `tables`, or use a publication that covers only the configured tables. A configured table renamed while the pipeline runs is now named `<schema>.<new name>`.
+- v0.21.0: registered Avro schemas change (nullable unions, json as string). A consumer that ignores `postgres.json.raw_bytes` reads base64 text as if it were the JSON value; decode the listed columns or set `json.invalidUTF8: halt`.
+- v0.21.0: with the `evolve` schema-drift policy, a column type change between `bytea` and `json`/`jsonb` is no longer admitted automatically.
+- Rolling back to v0.21.0 from v0.21.1 is safe. Rolling back to v0.20.0 is safe for data, but a registry that enforces `BACKWARD` or `FULL` on the subject rejects the old schema shapes and the v0.20.0 source then stops; v0.20.0 also stops on the first `NULL` it reads, as before.
+
+### File v0.13.0
+
+[v0.13.0](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.13.0) ·
+[Connector page](/docs/using/connectors/list/file)
+
+**What changed**
+- Fixed: a destination killed while writing (SIGKILL, the OOM killer) could leave the output ending in part of a record, and the next record was glued to that fragment, corrupting both. The destination now records the committed length in `<path>.committed`, next to the output, and on `Open` cuts the output back to that length with a warning. The bytes removed always belong to a batch that was never acknowledged and is delivered again. (#133, #134)
+- Fixed: acknowledged records now survive an operating-system crash or power loss on storage that honors fsync. Each Write fsyncs the output, records the new length and fsyncs `<path>.committed` before returning. (#134)
+- Fixed: after an I/O error, a full disk or a failed fsync, the destination refuses further writes until it is opened again. (#134)
+- The destination batches by default: `sdk.batch.size` defaults to `1000` and `sdk.batch.delay` to `100ms`. To write each batch as it arrives, as before, set both to `0`. (#134)
+- New option `dirSync.acceptUnsupported` (default `false`) and new error codes `FILE_COMMITTED_LENGTH_MISMATCH`, `FILE_COMMITTED_LENGTH_INVALID`, `FILE_OUTPUT_TAIL_UNTERMINATED`, `FILE_DIR_SYNC_UNSUPPORTED`.
+
+**Upgrade steps**
+- No configuration change is needed for outputs from v0.12.0 and earlier. With a `*/json` record format, `Open` cuts a partial last line once, with a warning. With any other format, such as `template`, an output that does not end with a newline fails `Open` with `FILE_OUTPUT_TAIL_UNTERMINATED`: inspect the end of the file, remove the partial record, then restart.
+- `<path>.committed` is part of the output. Keep it next to the file, back it up and restore it with the file, do not edit it, and do not let a source's `rotatedPattern` match it.
+- If you set `sdk.batch.size` or `sdk.batch.delay` on the destination yourself, check them: writes are now synced, so writing one record at a time is bound by the device's sync latency.
+- If you downgrade to v0.12.0 or earlier after a crash, delete `<path>.committed` before starting this version again.
+
+**Breaking or behaviour changes**
+- On network and FUSE filesystems that reject fsync on a directory, `Open` now fails with `FILE_DIR_SYNC_UNSUPPORTED`. Such a pipeline could lose acknowledged records before this release. It keeps running only after you set `dirSync.acceptUnsupported`; the README explains what can still be lost with it set.
+
+### HTTP v0.5.0
+
+[v0.5.0](https://github.com/ConduitIO/conduit-connector-http/releases/tag/v0.5.0) ·
+[Connector page](/docs/using/connectors/list/http)
+
+**What changed**
+- Fixed: the destination sent a delete (a record without `payload.after`) as an empty POST/PUT/PATCH with nothing that said which record it was, so the delete was lost with no error. Requests now carry `X-Conduit-Operation` (`create`, `update`, `delete` or `snapshot`) and `X-Conduit-Key` (the record key, base64 encoded, sent only when the key is non-empty). (#97, #98)
+- The headers are controlled by the new `recordHeaders` option, which defaults to `true`. Request bodies are unchanged.
+
+**Breaking or behaviour changes**
+- Headers are sent on every request by default. A static `X-Conduit-Operation` or `X-Conduit-Key` header you configured is overwritten.
+- Keys now appear in request headers, which proxies and servers may log. A very large key can exceed a server's header size limit and the request will be rejected.
+- With `recordHeaders: false`, POST/PUT/PATCH records with no body (deletes, or an empty `payload.after`) now fail with an error instead of being sent without identity. Set `recordHeaders` to `true`, or route failures to a DLQ. `DELETE`-method destinations are not affected.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

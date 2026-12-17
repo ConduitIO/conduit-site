@@ -1,0 +1,99 @@
+---
+slug: '2026-12-07-connector-releases'
+title: 'Connector releases: December 6 to December 7, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, s3, postgres, kafka, file]
+---
+
+S3 v0.14.0, Postgres v0.25.0 to v0.25.2, Kafka v0.20.0 and v0.20.1, and File v0.14.0 were released. Each closes paths that could silently lose or change records by stopping with a coded error instead, so pipelines that ran before can now refuse to start or stop: S3 sources on unversioned buckets, Postgres sources that meet a `TRUNCATE` or an unverifiable replication slot, and File destinations whose output they cannot prove they wrote. Read the upgrade steps before deploying.
+
+<!--truncate-->
+
+### S3 v0.14.0
+
+[v0.14.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.14.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- The CDC source could silently miss objects or change events. It now stops with a coded error, and each unsafe path is an explicit opt-in that is off by default. (#1151)
+  - A multipart upload that outlives `cdc.maxPendingUploadAge` while it cannot be tracked was released from the hold, and its object was lost on completion. The source now stops with `s3.source.upload_past_max_age`.
+  - An upload already older than `cdc.maxPendingUploadAge` when first seen used to log `s3.source.stale_upload_ignored` and continue. The source now stops with `s3.source.upload_past_max_age`.
+  - On an unversioned or suspended bucket, deletes were never reported and overwrites were reported as creates. `Open` now refuses with `s3.source.bucket_unversioned`. Versioning suspended while running stops the source at the next poll.
+  - If the versioning state cannot be read (no `s3:GetBucketVersioning` permission, or the store cannot answer), `Open` refuses with `s3.source.versioning_unverifiable` and names the permission.
+  - `cdc.multipartHold: false` used to be accepted with a warning. `Open` now refuses with `s3.source.multipart_hold_disabled`.
+- Every source runs CDC after its snapshot, so the versioning check applies to every source. The destination is not affected.
+- Documentation of the destination batching defaults is corrected (#1149). Dependency updates to the AWS SDK, `conduit-commons` and `conduit-connector-protocol`.
+
+**Upgrade steps**
+- Enable versioning on the source bucket and grant the connector `s3:GetBucketVersioning`, or set `cdc.allowUnversionedBucket` to accept the old behaviour.
+- If a source stops with `s3.source.upload_past_max_age`, the error suggests aborting the upload, adding a lifecycle rule or raising `cdc.maxPendingUploadAge`. `cdc.allowMissedUploads` restores the old behaviour, and is also required to run with `cdc.multipartHold: false`.
+
+### Postgres v0.25.0, v0.25.2
+
+[v0.25.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.25.0) ·
+[v0.25.2](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.25.2) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**What changed**
+- v0.25.2: the source stops at a `TRUNCATE` instead of skipping it (#515). It used to skip every `TRUNCATE` and acknowledge past it, so the destination kept every truncated row. It now stops with `postgres.source.truncate_refused`, naming the tables and the LSN, before anything at or past the `TRUNCATE` is emitted or acknowledged; a restart stops there again. A publication with `truncate` turned off is refused with `postgres.source.publication_skips_truncate`. The new setting `logrepl.allowTruncateSkip` (default `false`) restores the old skip-with-warning.
+- v0.25.2: on Postgres 13 and on standbys, a replication slot whose `confirmed_flush_lsn` is past the saved position was accepted with a warning, and a slot another client had advanced or replaced looked the same, so the changes in between were skipped. Such a slot is now refused with `postgres.source.slot_identity_unverifiable` (#510). To make healthy restarts provable on these servers, the source no longer advances an idle slot past the last acknowledged record, so WAL is retained while the publication's tables are idle.
+- v0.25.2: on a Postgres 14+ primary, a slot past a position written before v0.17.5 is now refused with `postgres.source.slot_identity_unverified` instead of being taken over with a warning (#514).
+- v0.25.2: the destination refused nothing when a float went to an integer column. In the default exec mode it stored 2.5 as 2 and NaN as 0 and acknowledged the record, and a delete keyed by 2.5 deleted the row with id 2. Floats that an integer column would truncate, and times finer than a microsecond for timestamp and time columns, are now refused with `postgres.destination.value_not_representable`, naming the column. (#513)
+- v0.25.0: a source with `logrepl.import.debeziumOffset` set is refused with `postgres.import.delivery_unconfirmed` unless `logrepl.import.debeziumOffset.confirmNoSkippedRecords: true` is also set (#502). This applies to pipelines that already imported an offset and still carry the setting.
+- v0.25.0 adds Debezium-mode CDC records, for use with Conduit's `debezium.encode` processor (#499).
+- v0.25.2 bumps `conduit-connector-sdk` to v0.18.2 (#506).
+
+**Upgrade steps**
+- Before setting `logrepl.import.debeziumOffset.confirmNoSkippedRecords`, check the Debezium connector's Kafka Connect config for the whole period up to the exported offset: `errors.tolerance=none`, `event.processing.failure.handling.mode=fail`, and producer acks `all`. Otherwise records may have been skipped. See the connector README section "Importing a Debezium offset".
+- Check that your publication publishes `truncate`. If not, the error gives the `ALTER PUBLICATION ... SET (publish = 'insert, update, delete, truncate')` fix.
+- On Postgres 13: a healthy pipeline can be refused with `postgres.source.slot_identity_unverifiable` on its first start after the upgrade, because the previous version idle-advanced its slot. Set `logrepl.allowUnverifiedSlot: true` for one start and remove it after a change is delivered.
+- Upgrading from v0.17.4 or earlier: a pipeline whose slot was idle-advanced fails its first start with `postgres.source.slot_identity_unverified`. If nothing else uses the slot, start once with `logrepl.allowUnverifiedSlot: true` and remove it after the first change is delivered. Otherwise re-snapshot.
+- Rolling back: there is no position or state format change in v0.25.2. Remove `logrepl.allowUnverifiedSlot` from configs first, because older versions do not know the setting.
+
+**Breaking or behaviour changes**
+- `logrepl.allowWALGap` does not accept either slot refusal; only `logrepl.allowUnverifiedSlot` does.
+- On Postgres 13, WAL is retained while the publication's tables are idle.
+
+### Kafka v0.20.0
+
+[v0.20.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.20.0) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+v0.19.0 was prepared but never tagged. v0.20.0 contains everything listed for it, Debezium-compatible message plans, and the v0.18.1 mirror-mode ack-loss fix (#356).
+
+**What changed**
+- Mirror mode enforces the destination topic configuration checks that were documented as "not yet enforced" (#354). A record is refused before it is enqueued with `KAFKA_TIMESTAMP_TYPE_LOG_APPEND`, `KAFKA_TIMESTAMP_OUT_OF_RANGE` or `KAFKA_TIMESTAMP_OLDER_THAN_RETENTION` (a record older than `retention.ms` would be acknowledged and then deleted by the broker). `KAFKA_TOPIC_CONFIG_UNREADABLE` refuses `Open` when the topic configuration cannot be read. The configuration is read again every `topicConfigRefreshInterval` (default 5m).
+- Mirror mode refuses records larger than the topic's `max.message.bytes` or `batchBytes` with `KAFKA_RECORD_TOO_LARGE`, with a new `maxMessageBytesOverride` setting. `produceTimeout` now bounds a whole batch. (#355)
+- A destination topic dropped and created again while the pipeline runs is detected: every record fails with `KAFKA_DESTINATION_TOPIC_RECREATED` until a restart. A restart accepts the new, partial topic; re-seed instead if the destination must hold everything. (#363)
+- Mirror Prometheus metrics and a runbook, `docs/operations/kafka-mirror.md` in the connector repository. (#362)
+- The destination writes message plans, Debezium-compatible output produced by Conduit's `debezium.encode` processor. A record is acknowledged only when every message of its plan is confirmed. Plans are refused with `KAFKA_ACKS_REQUIRED` unless acks is `all`, and with `KAFKA_PLAN_INVALID`, `KAFKA_MESSAGE_TOO_LARGE` or `KAFKA_PLAN_WITH_MIRROR`. In mirror mode, a batch that needs the message-plan path is refused whole. (#361)
+
+**Breaking or behaviour changes**
+- Mirror destinations whose topic configuration fails the checks above now refuse records, or refuse to open, where v0.18.x wrote them.
+
+### File v0.14.0
+
+[v0.14.0](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.14.0) ·
+[Connector page](/docs/using/connectors/list/file)
+
+**What changed**
+- Fixed: with no `<path>.committed`, the destination cut an existing output back to its last newline, so a file it never wrote that had no newline was truncated to 0 bytes. A destination whose `path` already holds data and has no `<path>.committed` now fails `Open` with `FILE_OUTPUT_UNCOMMITTED` and changes nothing. (#140)
+- `<path>.committed` is now a 40-byte v2 marker that also records the end of the batch in flight and the output file's identity. On `Open` the output is cut back only if the identity matches and the size is within the in-flight batch; otherwise `Open` fails with `FILE_COMMITTED_LENGTH_MISMATCH` and nothing is changed. Before, a valid marker cut any file at the path back, including a replaced output. (#140)
+- New setting `allowTruncateUncommitted` (default `false`): adopts the output and cuts it back to its last newline for `*/json` formats, logging the bytes removed. Everything after the last newline is deleted, the whole file if it has none.
+- `Write` no longer panics on a record that cannot be marshalled: it commits and counts the records before it and returns the error.
+- Built with Go 1.26.11 for GO-2026-6859 (#138). `conduit-connector-sdk` bumped to v0.18.2.
+
+**Upgrade steps**
+- Outputs written by v0.13.0 are unaffected if their size matches the committed length; the marker is rewritten as v2 on the first `Open`. An output larger than its v0.13.0 marker records is refused with `FILE_COMMITTED_LENGTH_MISMATCH` unless `allowTruncateUncommitted` is set.
+- Outputs of v0.12.0 or earlier, or files another program wrote, fail `Open` with `FILE_OUTPUT_UNCOMMITTED`. If the file ends with a newline, create an empty `<path>.committed`; otherwise inspect the tail, or set `allowTruncateUncommitted: true` for one start.
+
+**Breaking or behaviour changes**
+- Existing pipelines can refuse to start, as above.
+
+### Dependency and CI releases
+
+- [Postgres v0.25.1](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.25.1): corrects the `logrepl.import.debeziumOffset` documentation (#504); no code change.
+- [Kafka v0.20.1](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.20.1): corrects the destination batching defaults in the documentation and documents two error codes (#367), bumps `conduit-connector-sdk` to v0.18.2 (#368), and adds an acceptance test (#370).
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
