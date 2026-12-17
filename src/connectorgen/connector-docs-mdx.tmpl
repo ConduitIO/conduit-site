@@ -1,8 +1,8 @@
 ---
 IMPORTANT: This file was generated using src/connectorgen/main.go. DO NOT EDIT.
 
-title: "{{ .Specifications.latest.specification.name }}"
-description: "{{ .Specifications.latest.specification.summary }}"
+title: {{ yamlString .Specifications.latest.specification.name }}
+description: {{ yamlString .Specifications.latest.specification.summary }}
 ---
 
 import ReactDiffViewer from 'react-diff-viewer';
@@ -17,7 +17,7 @@ import Link from '@mui/material/Link';
 import StarIcon from '@mui/icons-material/Star';
 import Tooltip from '@mui/material/Tooltip';
 
-# {{ .Specifications.latest.specification.name }}
+# {{ escapeMDXInline .Specifications.latest.specification.name }}
 
 <Box sx={{ printf "{{" }}
   display: 'flex',
@@ -30,7 +30,7 @@ import Tooltip from '@mui/material/Tooltip';
 {{ printf "}}" }}>
   {/* Author info */}
   <Box sx={{ printf "{{" }} display: 'flex', alignItems: 'center', gap: 1 {{ printf "}}" }}>
-    <span>Author: {{ .Specifications.latest.specification.author }}</span>
+    <span>Author: {{ escapeMDXInline .Specifications.latest.specification.author }}</span>
     <Tooltip title="Created by the Conduit team">
       <img src='/img/conduit/conduit-ring.png' width='18' alt="Conduit team logo" />
     </Tooltip>
@@ -72,7 +72,7 @@ import Tooltip from '@mui/material/Tooltip';
 {{ range $i, $release := .Releases }}
   {{- if $release.IsLatest }}
     {{- range $i, $asset := $release.Assets }}
-- [{{ $asset.Name }}]({{ $asset.BrowserDownload }})
+- [{{ escapeMDXInline $asset.Name }}]({{ escapeLinkDestination $asset.BrowserDownload }})
     {{- end }}
   {{- end }}
 {{- end }}
@@ -84,7 +84,7 @@ import Tooltip from '@mui/material/Tooltip';
 ## Source Parameters
 
 {{ if not .Specifications.latest.specification.source -}}
-Connector {{ .Specifications.latest.specification.name }} does not implement a source.
+Connector {{ escapeMDXInline .Specifications.latest.specification.name }} does not implement a source.
 {{- else -}}
 ```yaml
 version: 2.2
@@ -112,7 +112,7 @@ pipelines:
 ## Destination Parameters
 
 {{ if not .Specifications.latest.specification.destination -}}
-Connector {{ .Specifications.latest.specification.name }} does not implement a destination.
+Connector {{ escapeMDXInline .Specifications.latest.specification.name }} does not implement a destination.
 {{ else -}}
 ```yaml
 version: 2.2

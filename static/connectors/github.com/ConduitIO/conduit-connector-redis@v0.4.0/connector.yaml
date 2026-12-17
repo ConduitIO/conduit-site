@@ -1,0 +1,336 @@
+version: "1.0"
+specification:
+  name: redis
+  summary: A Redis source and destination plugin for Conduit, written in Go.
+  description: A Redis source and destination plugin for Conduit, written in Go. It supports Redis Pub/Sub and Streams.
+  version: v0.4.0
+  author: Gophers Lab Technologies Pvt Ltd
+  source:
+    parameters:
+      - name: redis.key
+        description: |-
+          RedisKey is the stream key (mode stream) or the channel name (mode
+          pubsub). In stream mode the key must not exist or be a stream
+          (`TYPE <key>` returns none or stream).
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: mode
+        description: |-
+          Mode is the Redis data type to use: pubsub or stream. Only stream mode
+          delivers at least once. Pub/sub mode loses messages and requires
+          pubsub.allowMessageLoss: true.
+        type: string
+        default: pubsub
+        validations:
+          - type: inclusion
+            value: pubsub,stream
+      - name: pollingPeriod
+        description: |-
+          PollingPeriod is the time between two reads of the stream (mode stream
+          only).
+        type: duration
+        default: 1s
+        validations: []
+      - name: pubsub.allowMessageLoss
+        description: |-
+          PubSubAllowMessageLoss accepts that pub/sub mode loses messages: Redis
+          delivers a message only to the clients subscribed when it is published,
+          so messages published while the source is stopped, restarting or
+          reconnecting are lost, and messages the destination publishes while
+          nobody is subscribed are dropped by Redis. Must be true in pubsub mode;
+          without it the connector refuses to start (REDIS_PUBSUB_LOSS_NOT_ACCEPTED).
+        type: bool
+        default: "false"
+        validations: []
+      - name: redis.database
+        description: Database is the Redis database number to select.
+        type: int
+        default: "0"
+        validations: []
+      - name: redis.host
+        description: Host is the Redis host to connect to.
+        type: string
+        default: localhost
+        validations: []
+      - name: redis.password
+        description: Password is used to authenticate. Empty means no authentication.
+        type: string
+        default: ""
+        validations: []
+      - name: redis.port
+        description: Port is the Redis port to connect to.
+        type: string
+        default: "6379"
+        validations: []
+      - name: redis.username
+        description: Username is used to authenticate (Redis 6 ACL). Empty means no username.
+        type: string
+        default: ""
+        validations: []
+      - name: stream.acceptUnverifiedUpgrade
+        description: |-
+          StreamAcceptUnverifiedUpgrade resumes from a position written before
+          v0.4.0, which names no replication ID, without being able to check that
+          the server still holds everything it was read from
+          (REDIS_STREAM_POSITION_UNVERIFIED). Entries the previous server had
+          after the position and this one lacks (restart from an older snapshot,
+          failover to a replica that was behind) are skipped. It has no effect on
+          a position that carries a replication ID and waives no other check. Off
+          by default. Mode stream only.
+        type: bool
+        default: "false"
+        validations: []
+      - name: stream.allowFailover
+        description: |-
+          StreamAllowFailover makes the source continue, with a warning, when it
+          cannot prove the server holds everything the position was read from: the
+          server was promoted from a replica (REDIS_STREAM_FAILOVER), its replication
+          ID changed and links to nothing the source recorded, as after a restart from
+          an older snapshot or more than one failover
+          (REDIS_STREAM_FAILOVER_UNVERIFIABLE), or it does not report one, instead of
+          stopping. Entries written to the previous server that had not reached this
+          one are lost. Off by default. Mode stream only.
+        type: bool
+        default: "false"
+        validations: []
+      - name: stream.allowGap
+        description: |-
+          StreamAllowGap continues past entries that were removed from the
+          stream (trimmed by MAXLEN/MINID or XTRIM, or deleted by XDEL) before
+          the source read them, with a warning, instead of stopping with
+          REDIS_STREAM_GAP or REDIS_STREAM_GAP_UNVERIFIABLE. Those entries are
+          never delivered. Mode stream only.
+        type: bool
+        default: "false"
+        validations: []
+      - name: stream.allowLossyValues
+        description: |-
+          StreamAllowLossyValues produces a record, with a warning, for a stream
+          entry whose fields cannot be held unchanged in the record's JSON
+          payload (a field name repeated in the entry, or bytes that are not
+          valid UTF-8), instead of stopping with REDIS_ENTRY_UNREPRESENTABLE. The
+          last value of a repeated field wins and invalid bytes become U+FFFD.
+          Mode stream only.
+        type: bool
+        default: "false"
+        validations: []
+      - name: stream.allowReset
+        description: |-
+          StreamAllowReset reads the stream from its first entry, with a
+          warning, when the stream behind the position is gone (deleted,
+          evicted, lost in a restart without persistence or a failover:
+          REDIS_STREAM_MISSING) or was replaced (recreated, restored, failed
+          over to a replica that is behind: REDIS_STREAM_RESET), instead of
+          stopping. Entries of the old stream the source had not read are lost.
+          Mode stream only.
+        type: bool
+        default: "false"
+        validations: []
+      - name: sdk.batch.delay
+        description: |-
+          Maximum delay before an incomplete batch is read from the source. 0
+          returns what is already queued without waiting.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets read from the source.
+        type: int
+        default: "100"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.schema.context.enabled
+        description: |-
+          Specifies whether to use a schema context name. If set to false, no schema context name will
+          be used, and schemas will be saved with the subject name specified in the connector
+          (not safe because of name conflicts).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.context.name
+        description: |-
+          Schema context name to be used. Used as a prefix for all schema subject names.
+          If empty, defaults to the connector ID.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and encode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.key.subject
+        description: |-
+          The subject of the key schema. If the record metadata contains the field
+          "opencdc.collection" it is prepended to the subject name and separated
+          with a dot.
+        type: string
+        default: key
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and encode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.subject
+        description: |-
+          The subject of the payload schema. If the record metadata contains the
+          field "opencdc.collection" it is prepended to the subject name and
+          separated with a dot.
+        type: string
+        default: payload
+        validations: []
+      - name: sdk.schema.extract.type
+        description: The type of the payload schema.
+        type: string
+        default: avro
+        validations:
+          - type: inclusion
+            value: avro
+  destination:
+    parameters:
+      - name: redis.key
+        description: |-
+          RedisKey is the stream key (mode stream) or the channel name (mode
+          pubsub). In stream mode the key must not exist or be a stream
+          (`TYPE <key>` returns none or stream).
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: mode
+        description: |-
+          Mode is the Redis data type to use: pubsub or stream. Only stream mode
+          delivers at least once. Pub/sub mode loses messages and requires
+          pubsub.allowMessageLoss: true.
+        type: string
+        default: pubsub
+        validations:
+          - type: inclusion
+            value: pubsub,stream
+      - name: pubsub.allowMessageLoss
+        description: |-
+          PubSubAllowMessageLoss accepts that pub/sub mode loses messages: Redis
+          delivers a message only to the clients subscribed when it is published,
+          so messages published while the source is stopped, restarting or
+          reconnecting are lost, and messages the destination publishes while
+          nobody is subscribed are dropped by Redis. Must be true in pubsub mode;
+          without it the connector refuses to start (REDIS_PUBSUB_LOSS_NOT_ACCEPTED).
+        type: bool
+        default: "false"
+        validations: []
+      - name: redis.database
+        description: Database is the Redis database number to select.
+        type: int
+        default: "0"
+        validations: []
+      - name: redis.host
+        description: Host is the Redis host to connect to.
+        type: string
+        default: localhost
+        validations: []
+      - name: redis.password
+        description: Password is used to authenticate. Empty means no authentication.
+        type: string
+        default: ""
+        validations: []
+      - name: redis.port
+        description: Port is the Redis port to connect to.
+        type: string
+        default: "6379"
+        validations: []
+      - name: redis.username
+        description: Username is used to authenticate (Redis 6 ACL). Empty means no username.
+        type: string
+        default: ""
+        validations: []
+      - name: stream.acceptUnsyncedWrites
+        description: |-
+          AcceptUnsyncedWrites acknowledges stream entries without waiting for
+          the server to sync them to its append-only file (mode stream). Off by
+          default: Redis acknowledges XADD from memory, so a Redis crash loses
+          entries the destination already acknowledged. With it off the
+          destination issues WAITAOF 1 0 after each batch and refuses to open
+          (REDIS_AOF_OFF) on a server where that cannot work: appendonly no, or
+          Redis before 7.2.
+        type: bool
+        default: "false"
+        validations: []
+      - name: stream.syncTimeout
+        description: |-
+          SyncTimeout bounds the wait for the server to sync a batch to the
+          append-only file (mode stream). A batch that is not synced in time is
+          not acknowledged (REDIS_AOF_NOT_SYNCED).
+        type: duration
+        default: 5s
+        validations: []
+      - name: stream.writeNestedAsJSON
+        description: |-
+          WriteNestedAsJSON writes a payload field whose value is an object, an
+          array or null as its compact JSON text (mode stream). Off by default:
+          the destination refuses such a record with REDIS_VALUE_UNSUPPORTED,
+          because the JSON text cannot be told apart from a string with the same
+          content.
+        type: bool
+        default: "false"
+        validations: []
+      - name: sdk.batch.delay
+        description: Maximum delay before an incomplete batch is written to the destination.
+        type: duration
+        default: 100ms
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets written to the destination.
+        type: int
+        default: "10000"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.burst
+        description: |-
+          Allow bursts of at most X records (0 or less means that bursts are not
+          limited). Only takes effect if a rate limit per second is set. Note that
+          if `sdk.batch.size` is bigger than `sdk.rate.burst`, the effective batch
+          size will be equal to `sdk.rate.burst`.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.perSecond
+        description: Maximum number of records written per second (0 means no rate limit).
+        type: float
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.record.format
+        description: |-
+          The format of the output record. See the Conduit documentation for a full
+          list of supported formats (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+        type: string
+        default: opencdc/json
+        validations: []
+      - name: sdk.record.format.options
+        description: |-
+          Options to configure the chosen output record format. Options are normally
+          key=value pairs separated with comma (e.g. opt1=val2,opt2=val2), except
+          for the `template` record format, where options are a Go template.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and decode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and decode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
