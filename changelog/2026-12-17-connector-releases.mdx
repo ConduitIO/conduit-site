@@ -1,0 +1,148 @@
+---
+slug: '2026-12-17-connector-releases'
+title: 'Connector releases: December 17, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, elasticsearch, postgres, s3, mysql, generator, log, syslog]
+---
+
+Elasticsearch v0.7.0, Postgres v0.27.0, S3 v0.17.0, MySQL v0.7.1, Generator v0.11.1, Log v0.9.1 and Syslog v0.1.1
+are out. If you run the Elasticsearch source with two or more indexes on v0.4.0 to v0.6.1, read the Elasticsearch
+section: a position bug could lose documents after a restart. Postgres v0.27.0 can stop a pipeline that v0.26.0 ran.
+
+<!--truncate-->
+
+### Elasticsearch v0.7.0
+
+[v0.7.0](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.7.0) ·
+[Connector page](/docs/using/connectors/list/elasticsearch)
+
+**Data-loss fix: a record's position could claim another index's unsent record.** The index workers shared one
+position, so a record could carry another index's position for a document still waiting to be sent. A restart from
+that position skipped the document. Each record's position now covers only records sent before it.
+
+- **Who is affected:** sources on v0.4.0 to v0.6.1 configured with two or more `indexes`, whose pipeline stopped or
+  restarted at least once (a graceful stop or a crash). A source with one index never had the bug.
+- **How to check:** for each index, compare what is in Elasticsearch with what reached the destination over the
+  period before the upgrade: the document count per index, or the set of `id` keys. Each record's key is
+  `{"id": <document _id>}` and `opencdc.collection` names the index.
+- **How to recover:** re-read from the start with v0.7.0 (a new pipeline, or reset the source's position). Records
+  are keyed by `id`, so a destination that upserts by key converges; one that appends gets each document again.
+
+**The source stops instead of silently not delivering records.** It used to skip a document with a log line in three
+places, and an index whose search failed through every retry stopped being read with no error. Each case now stops
+the source with a coded error: `elasticsearch.source.payload_unencodable`, `elasticsearch.source.hit_unsorted`,
+`elasticsearch.source.position_unencodable` and `elasticsearch.source.search_failed`.
+
+**Breaking or behaviour changes**
+- **A failing search stops the source.** With the default `retries: 0`, the first failed search of an index now stops
+  the source with `elasticsearch.source.search_failed`, and Conduit's pipeline recovery restarts it. On a cluster
+  where searches fail transiently, set `retries` on the source (for example `retries: 3`).
+- **The source batches by default:** up to 100 records per read (`sdk.batch.size: 100`, `sdk.batch.delay: 0`), with
+  an adaptive drain that adds no latency. To read one record at a time, set both to `"0"`.
+
+**What changed**
+- Teardown is safe without Open, twice, and during a Read.
+- Decimals under a nested nullable Avro record keep their scale.
+- Built with Go 1.26.11 or later, which fixes GO-2026-6859.
+
+**Upgrade steps**
+- Replace the binary. Consider raising `retries`. No position format changed; rolling back to v0.6.1 brings back
+  the position bug.
+
+### Postgres v0.27.0
+
+[v0.27.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.27.0) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**What changed**
+- **Composite primary keys** are captured in the default mode, in snapshot and change data capture. They used to
+  fail the start of the whole source (`composite keys are not supported`). The record key has one field per key
+  column; single-column tables' records are unchanged. A snapshot of a composite key supports `smallint`, `integer`
+  and `bigint` key columns (`postgres.snapshot.composite_key_type_unsupported` otherwise).
+- **An `UPDATE` that changes a primary key moves the row** at the Postgres destination. The source emits one update
+  record carrying `postgres.key.old` and `postgres.key.check`, and the destination checks the key types, deletes the
+  old row and upserts the new one in one transaction. Before, it left the row under its old key. Other destinations
+  ignore the two fields and keep the old behaviour.
+- The replication session is pinned (`DateStyle = ISO, MDY`, `IntervalStyle = postgres`, `extra_float_digits = 3`,
+  `bytea_output = hex`), so a server with another `DateStyle` no longer stops the default mode.
+
+**Breaking or behaviour changes**
+- **`postgres.source.primary_key_changed`:** a primary key that changed since the saved position, or that changes
+  while the pipeline runs, now stops the source, single-column tables included. v0.26.0 kept keying on the old
+  columns. Recovery is a re-snapshot of the table (README, "Primary Key Changed").
+- **`postgres.source.key_change_unsupported`:** a key-changing update stops the source when the old key cannot be
+  carried: a key column whose type is not in the carried list (for example a float, an array, `inet`, `citext`,
+  `money`, `jsonb`), a `DEFERRABLE` primary key, text that is not valid UTF-8, or an unchanged TOASTed value. This
+  includes single-column tables. README "Update That Changes a Primary Key" is the runbook.
+- The destination refuses a key change whose destination key column type differs from the source's
+  (`postgres.destination.old_key_type_mismatch`), and an update whose key no longer matches its old key, for example
+  after a processor rewrote the key (`postgres.destination.old_key_mismatch`).
+- Positions gain format version 7; v0.26.0 reads them. The Debezium mode is unchanged.
+
+**Upgrade steps**
+- A composite table on a position written by v0.26.0 or earlier is refused once with
+  `postgres.source.primary_key_changed`. Re-snapshot it, or follow the release notes for a table that is new to the
+  pipeline.
+- A processor that rewrites keys must rewrite or drop `postgres.key.old` and `postgres.key.check`.
+- Read the [full release notes](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.27.0/docs/releases/v0.27.0.md)
+  before upgrading. Conduit v0.23.0 bundles Postgres v0.26.0; this release is for the standalone connector.
+
+### S3 v0.17.0
+
+[v0.17.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.17.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- **`layout: security-lake`** writes OCSF 1.3.0 events into Amazon Security Lake custom sources, as typed Parquet
+  under each source's partitions (`securityLake.sources`, `securityLake.accountId`, `securityLake.region`). A record
+  is acknowledged only after every object of its group is written. Records that do not belong are refused with
+  `securitylake.*` codes, never coerced.
+- **`aws.assumeRole.arn` and `aws.assumeRole.externalId`** assume an IAM role with the static keys, on the source and
+  the destination. A refused role stops the connector with `s3.auth.assume_role_failed` before anything is read or
+  written.
+
+**Upgrade steps**
+- None for existing pipelines. For Security Lake, set `sdk.batch.size: 100000` and `sdk.batch.delay: 5m`. Rolling
+  back to v0.16.0 needs the new settings removed; no position format changed.
+
+### MySQL v0.7.1
+
+[v0.7.1](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.7.1) ·
+[Connector page](/docs/using/connectors/list/mysql)
+
+**What changed**
+- `connector.yaml` names the right version (it said `v0.4.0` at the v0.7.0 tag; the v0.7.0 binary itself reported
+  v0.7.0).
+- Docs: strict pipelines cannot be downgraded below v0.7.0; the saved-position and snapshot refusal codes are
+  documented; a compatible-systems table, and CI that proves MariaDB is refused at start.
+- Dependencies: conduit-commons v0.14.0, iskorotkov/avro v2.35.1. No behaviour change.
+
+### Security: GO-2026-6859
+
+Generator v0.11.1 and Log v0.9.1 (and Elasticsearch v0.7.0, above) are built with Go 1.26.11 or later, which fixes
+GO-2026-6859 in `net/http`. Replace the binary; nothing else changes.
+
+- [Generator v0.11.1](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.11.1) ·
+  [Connector page](/docs/using/connectors/list/generator)
+- [Log v0.9.1](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.9.1) ·
+  [Connector page](/docs/using/connectors/list/log)
+
+### Registry binaries report their version
+
+The signed binaries that `conduit connectors install` puts in place were built without the version flag for several
+connectors, so Conduit listed them as `standalone:<name>@(devel)` (Elasticsearch: `@v0.0.0-dev`). A pipeline that
+pinned the released version did not match them. From these releases they report their tag:
+
+- [S3 v0.17.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.17.0),
+  [Elasticsearch v0.7.0](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.7.0),
+  [Generator v0.11.1](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.11.1) and
+  [Log v0.9.1](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.9.1).
+- [Syslog v0.1.1](https://github.com/ConduitIO/conduit-connector-syslog/releases/tag/v0.1.1) ·
+  [Connector page](/docs/using/connectors/list/syslog): this release only stamps the version into its release and
+  registry builds; v0.1.0 reported `(devel)` from both.
+
+MySQL already stamped its version. The Postgres v0.27.0 registry binary still reports `(devel)`; the fix ships with
+its next release. Earlier registry artifacts are unchanged.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
