@@ -93,7 +93,7 @@ Limits that apply to the classes that are covered:
 For a `MirrorSourceConnector`, `migrate` writes the Kafka mirror settings:
 `emitMirrorMetadata: "true"` on the source and `mirror: "true"` on the
 destination, with both plugin references pinned to the built-in Kafka connector
-version of the binary that ran the migration (`builtin:kafka@v0.20.1` in Conduit
+version of the binary that ran the migration (`builtin:kafka@v0.21.0` in Conduit
 v0.23). Records keep their key, value, topic name, partition, headers and
 timestamp. The settings are written only when the built-in Kafka connector
 declares what mirror mode needs; otherwise the output is blocking
@@ -117,13 +117,13 @@ key can carry:
 
 Topic configs, ACLs and consumer offsets still do not migrate. The note also
 names the minimum Conduit version for the file: the first release whose built-in
-Kafka connector is the pinned one (v0.23.0 for `builtin:kafka@v0.20.1`), whatever
+Kafka connector is the pinned one (v0.23.0 for `builtin:kafka@v0.21.0`), whatever
 build ran the migration. Because the plugin references are pinned, a Conduit whose
 built-in Kafka connector is any other version refuses the file with a
 plugin-not-found error. To run the file on a newer Conduit, run `migrate` again
 with that Conduit, or check that its built-in Kafka connector is the pinned
 version and change the version after `@`. The
-connector's [mirror runbook](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.20.1/docs/operations/kafka-mirror.md)
+connector's [mirror runbook](https://github.com/ConduitIO/conduit-connector-kafka/blob/v0.21.0/docs/operations/kafka-mirror.md)
 has every refusal.
 
 Client keys that `migrate` used to report as "None needed" are now classified:
