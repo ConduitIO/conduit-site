@@ -1,0 +1,85 @@
+---
+slug: '2026-10-27-connector-releases'
+title: 'Connector releases: October 26 to October 27, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, file, log, generator]
+---
+
+New releases of the File, Log and Generator connectors. **The File source no longer splits lines or skips data silently on file rotation, and the File destination creates output files readable by their owner only; run `chmod 600` on output files that earlier versions created.** The Log connector no longer logs record keys and payloads unless `payload: true` is set.
+
+<!--truncate-->
+
+### File v0.10.11, v0.11.0
+
+[v0.10.11](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.11) ·
+[v0.11.0](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.11.0) ·
+[Connector page](/docs/using/connectors/list/file)
+
+**Output files created by earlier versions are world-readable (mode 0644).** Both releases create new destination files with mode 0600, but never change the mode of an existing file. Run `chmod 600` on the output files of existing pipelines.
+
+**What changed**
+- v0.10.11, a patch on the v0.10.x line: the destination creates its output file with mode 0600.
+- v0.11.0: the destination creates its output file with mode 0600, and an embedding engine can supply the function that opens it, to enforce a path policy at open time.
+- v0.11.0: complete lines only. A line is read once its newline is written. Before, a half-written last line was read at once and the rest of it later became a second record. A last line without a newline is held until its newline is written or the file is rotated or truncated; after a graceful stop it is read whole after the restart. `quietPeriod` (off by default) opts back in to reading such a line after it has stayed unchanged that long.
+- v0.11.0: rotation is followed and never skipped silently. Before, rotating the file ended the follow and empty records were emitted. Now the old file is finished and the new one is read from its first byte. A rotated file is left only after its size was stable for `rotation.settle` (default 1s), so lines a writer still appends through the old file are not lost.
+- v0.11.0: when data of a rotated file cannot be accounted for (the file is gone, compressed, moved or replaced, or a copytruncate left unread data), the source stops with `FILE_ROTATION_TAIL_UNREADABLE`. The new optional `rotatedPattern` (for example `app.log.*`) lets it find and read the whole chain of rotated files; `rotation.acceptLoss: true` makes it continue with a warning that gives the size of what is skipped.
+- v0.11.0: the source follows the file itself instead of using `nxadm/tail`, and opens it through the engine's opener on every open and re-open, so a symlink swapped in after the check is refused. A path that is not a regular file is refused.
+- v0.11.0: lines longer than `maxLineSize` (default 16 MiB) stop the source with `FILE_LINE_TOO_LONG`; they are never truncated.
+
+**Upgrade steps**
+- Run `chmod 600` on output files created by earlier versions.
+- v0.11.0 uses a new position format that includes the file's identity. Offset-only positions from v0.10.x are accepted when the offset is within the file and follows a newline, with a `FILE_POSITION_UNVERIFIABLE` warning. Otherwise the source refuses to start with `FILE_POSITION_UNVERIFIABLE`.
+- **Data-loss risk on upgrade (not fixed as of v0.14.0):** a v0.10.x position has no file identity. If the file was rotated between the last v0.10.x run and the first v0.11.0 start, v0.11.0 skips the first *offset* bytes of the new file and only logs `FILE_POSITION_UNVERIFIABLE`. Before upgrading, stop the pipeline and make sure the file is not rotated until v0.11.0 has delivered a record. If that warning names an inode other than the file you stopped on, reset the position and re-read.
+- v0.10.x cannot read the new positions. Downgrading from v0.11.0 needs the pipeline's position reset.
+
+**Breaking or behaviour changes**
+- A half-written last line is no longer returned at once by default.
+- Rotation no longer ends the follow, and data it cannot account for stops the source instead of being skipped.
+- Other new error codes: `FILE_POSITION_INVALID`, `FILE_IDENTITY_UNKNOWN`, `FILE_ROTATED_PATTERN_DENIED`, `FILE_ROTATED_PATTERN_INVALID` (wildcards are only allowed in the last component of `rotatedPattern`).
+
+### Log v0.7.7, v0.8.0
+
+[v0.7.7](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.7.7) ·
+[v0.8.0](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.8.0) ·
+[Connector page](/docs/using/connectors/list/log)
+
+v0.7.7 (a patch on the v0.7.x line) and v0.8.0 contain the same logging changes. The GitHub release text for these versions does not list them.
+
+**What changed**
+- The destination no longer logs the record key or payload by default. It logs the operation, a salted hash of the position and of the key, and metadata through an allowlist of safe keys (`opencdc.version`, `createdAt`, `readAt`, the collection, the source and destination plugin name and version, the source connector ID, and the DLQ nack node ID). Every other metadata value is dropped and only counted.
+- The collection is logged as a salted hash, and `createdAt` and `readAt` only when they are integers.
+- The text of `conduit.dlq.nack.error` is never logged, because it can repeat failing values. Only its leading Go package qualifier (or `redacted`) and a salted hash are logged.
+
+**Breaking or behaviour changes**
+- To log full records as before, set `payload: true`. It is off by default because log output is often shipped to systems that are not allowed to read record data, and the default Conduit DLQ writes through this connector.
+
+### Generator v0.10.9
+
+[v0.10.9](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.9) ·
+[Connector page](/docs/using/connectors/list/generator)
+
+**What changed**
+- The fixes from v0.10.8 for Conduit v0.20.x, cut from v0.10.7 with its dependencies: the file generator copies its payload per record (records shared the same bytes, so changing one changed all of them), and the combined generator's positions are unique with 12 or more collections.
+- v0.10.9 keeps v0.10.7's `conduit-commons` v0.8.0, which the advisories below affect. Built into Conduit v0.20.7 it uses Conduit's fixed v0.8.3; as a standalone plugin, use v0.10.10.
+
+### Dependency and CI releases
+
+- [Generator v0.10.10](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.10.10): re-release of the v0.10.8 code, so the newest tag is the current line again instead of the v0.10.9 backport; no code change since v0.10.8.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- File v0.10.11, v0.11.0 (`conduit-commons` v0.8.0, all four): File v0.12.0.
+- Generator v0.10.9 (`conduit-commons` v0.8.0, all four): Generator v0.10.10.
+- Log v0.7.7, v0.8.0 (`conduit-commons` v0.8.0, all four): Log v0.9.0.
+
+File, Generator and Log are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

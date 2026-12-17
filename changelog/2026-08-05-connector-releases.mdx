@@ -1,0 +1,53 @@
+---
+slug: '2026-08-05-connector-releases'
+title: 'Connector releases: August 5, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, mysql, mongo]
+---
+
+New releases of the MySQL and MongoDB connectors. Both fix ways the source could silently skip records: MySQL v0.3.0 closes a data-loss gap on a crash during the initial snapshot, and MongoDB v0.3.0 refuses to resume a Change Stream it cannot resume exactly.
+
+<!--truncate-->
+
+### MySQL v0.3.0
+
+[v0.3.0](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.3.0) ·
+[Connector page](/docs/using/connectors/list/mysql)
+
+**What changed**
+- **Data-loss fix: a crash during the initial snapshot could lose changes (#180, fixed in #182).** The snapshot captures a CDC start position, then releases the table lock before reading rows, so CDC must replay from that start position. The start position was kept only in memory. After a crash mid-snapshot, CDC resumed from a later position while the resumed snapshot skipped rows it had already copied. An `UPDATE`, `DELETE` or low-key `INSERT` to an already-copied row in between was delivered by neither path. Only the initial-sync window was affected.
+- The CDC start position is now persisted on every snapshot record (new `cdc_start` field), and a restart mid-snapshot resumes CDC from it. Changes in the overlap are delivered again (at-least-once).
+- **Open data-loss gap, not fixed as of v0.7.1:** with an empty or disabled snapshot, the CDC start position is not saved until the first change is acknowledged. A crash or restart before that starts CDC from the current binlog position, and changes made in between are lost without an error. The fix needs [conduit-connector-sdk#378](https://github.com/ConduitIO/conduit-connector-sdk/issues/378). Upgrading from v0.2.x while a snapshot is in progress hits the original #180 gap once, because the old position has no `cdc_start`, so finish the snapshot before upgrading. For a new pipeline, make sure a first change has been acknowledged before you rely on restarts, or re-snapshot after an early crash.
+- An expired or purged binlog on resume now fails with `ErrCDCStartPositionUnavailable` instead of hanging.
+- **Graceful stop could hang (#183).** `Teardown` waited for outstanding snapshot acks without a deadline. If an ack never arrived, a stop never finished. The wait is now bounded at 10 seconds; after that `Teardown` logs a warning and proceeds. Unacked snapshot rows are read again on the next run.
+- The source uses `ReadN` (batched reads). In `connector.yaml`, `sdk.batch.size` now defaults to `10000` and `sdk.batch.delay` to `1s` (both were `0`).
+
+**Upgrade steps**
+- Positions gain a `Version` field. A newer position than this build knows is refused with `ErrPositionVersionUnsupported`.
+- Do not downgrade below v0.3.0 while a snapshot is in progress: an older build drops `cdc_start` and the gap returns.
+
+### MongoDB v0.3.0
+
+[v0.3.0](https://github.com/ConduitIO/conduit-connector-mongo/releases/tag/v0.3.0) ·
+[Connector page](/docs/using/connectors/list/mongo)
+
+**What changed**
+- **The source could silently skip changes made while it was down (#200).** When a stored position had no Change Stream resume token, the stream opened with no start point, which MongoDB serves from the current time. Every change made while the connector was down was dropped, with no error. On a healthy replica set positions carry a token, so a normal resume was correct. Positions without a token come from the Azure Cosmos DB fallback path, where the Change Stream could not be opened at start.
+
+**Breaking or behaviour changes**
+- The source now refuses to start with `ErrResumeTokenMissing` when it would open a Change Stream from a stored position that has no resume token. The error names the remedies: delete the stored position to snapshot again, or restore a position captured with a token. Fresh starts and the Cosmos DB polling fallback are not affected.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- MySQL v0.3.0 (`conduit-commons` v0.6.0, all four): MySQL v0.6.0.
+- MongoDB v0.3.0 (`conduit-commons` v0.6.0, all four): MongoDB v0.4.0.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

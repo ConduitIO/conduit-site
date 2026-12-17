@@ -1,0 +1,137 @@
+---
+slug: '2026-10-17-connector-releases'
+title: 'Connector releases: October 16 to October 17, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, mysql, postgres, s3, elasticsearch, file]
+---
+
+New releases of the MySQL, Postgres, S3, Elasticsearch and File connectors. MySQL v0.4.0 fixes several ways the source and destination could lose or wrongly acknowledge rows, and refuses configurations it cannot snapshot safely (`mysql.config.unsafe_snapshot_removed`, `mysql.snapshot.table_without_key`). Postgres v0.15.0 halts on schema drift by default (`postgres.schema_drift.halt`). The S3 destination no longer forces `AES256` encryption, so objects on stores without a default encryption setting are now stored unencrypted unless you set `aws.serverSideEncryption`.
+
+<!--truncate-->
+
+### MySQL v0.4.0
+
+[v0.4.0](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.4.0) ·
+[Connector page](/docs/using/connectors/list/mysql)
+
+**What changed**
+
+Source data-loss fixes:
+- **Composite-key snapshots lost rows after the first chunk (#189, fixed in #202).** Once a table with a composite key needed more than one chunk (`snapshot.fetchSize`, default 10000), the seek condition skipped rows.
+- **Snapshot resume could lose or repeat rows (#204, #205, fixed in #206).** Position keys were not written type-exactly: integers above 2^53 were rounded, large `BIGINT UNSIGNED` values rounded or overflowed, and `DECIMAL`, `CHAR`/`VARCHAR` and `BINARY`/`VARBINARY` keys were compared as base64 text, so negative decimal keys were lost and text keys skipped.
+- **A sorting column with duplicate values or NULLs skipped rows (#203).** Such columns are now rejected (see below).
+- **CDC resume inside a binlog event lost rows (#227, fixed in #228).** A second restart inside one event dropped rows of the next event; a restart inside a later rows event of one large statement halted with `invalid table id`.
+- **Binlog file names were ordered as text (#238, fixed in #239 and #241).** `binlog.1000000` sorted before `binlog.999999`, which decides which re-read events a resume drops.
+- **A table added to a large table list could be treated as already snapshotted (#217),** and its existing rows were never delivered.
+- **CDC rows with skipped columns are refused (#211).** A writer session with `binlog_row_image` set to `MINIMAL` or `NOBLOB` logs only part of the row, and the connector filled the missing columns with zero values. The source now halts with `mysql.cdc.row_image_skipped_columns`. Partial JSON updates (`binlog_row_value_options=PARTIAL_JSON`) halt with `mysql.cdc.partial_json_unsupported` instead of being reported as a purged binlog.
+
+Destination fixes (#193, #234):
+- **After a mid-write failure, rolled-back records were acked.** `Write` now reports nothing written, so the records are retried.
+- **A delete without a key ran `DELETE ... WHERE (1=1)`.** It now fails with `mysql.destination.delete_without_primary_key`. An unknown operation fails with `mysql.destination.unsupported_operation` instead of being skipped and counted.
+- Each record is written with its own fields; a field the table has no column for fails the write with `mysql.destination.unknown_column`. Identifiers are quoted, and delete keys are matched exactly.
+- After a crash mid-transaction, the server could hold the dead session's row locks for up to `wait_timeout` (8 hours by default). The destination now sets `wait_timeout=60` on its connections unless the DSN sets `wait_timeout`.
+
+Other source changes:
+- A restart in steady-state CDC no longer runs the snapshot again (#195). If the configured tables include ones that were not covered when CDC started, the source fails with `mysql.snapshot.tables_added_after_cdc`. Positions written by older versions log the warning `mysql.snapshot.tables_unverified` on every start until the position is reset.
+- The snapshot table lock is taken and released on one connection (#208). Before, `UNLOCK TABLES` could run on a different connection and leave every table read-locked, blocking all writers to the server.
+- Waiting for snapshot acks no longer leaks a goroutine per wait (#224).
+- Go 1.26.9, `hamba/avro` replaced by `iskorotkov/avro` (#214; schema text is byte-identical, so no new schema versions are registered), and `conduit-connector-sdk` v0.16.0.
+- The README states delivery semantics and limits (#197).
+
+**Breaking or behaviour changes**
+- **`snapshot.unsafe` is removed (#196).** `snapshot.unsafe: true` fails configuration validation with `mysql.config.unsafe_snapshot_removed`, even for pipelines already in CDC mode. Remove it before upgrading.
+- **Tables without a primary key fail fast when a snapshot will run,** with `mysql.snapshot.table_without_key`, which names the table and the options: add a primary key, or set `tableConfig.<table>.sortingColumn` to a column that is `NOT NULL` and the only column of a primary key or unique index. Pipelines in steady-state CDC are not affected by this check.
+- **A sorting column that is nullable or not unique is rejected** with `mysql.snapshot.sorting_column_invalid`.
+
+### Postgres v0.15.0, v0.16.0
+
+[v0.15.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.15.0) ·
+[v0.16.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.16.0) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+v0.15.0 includes the fixes released in [v0.14.3](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.3) and [v0.14.4](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.14.4), including their behaviour changes (`postgres.replica_identity.excludes_key`, `postgres.source.temporal_not_representable`, `postgres.source.numeric_not_representable`).
+
+**What changed in v0.15.0**
+- **Schema drift detection and policy (#322, #323, #329).** New setting `logrepl.schemaDrift.policy`: `halt` (default) or `evolve`. On a change to a table's columns under `halt`, the source emits a marker record, checkpoints it, and stops with `postgres.schema_drift.halt` once the marker is acked. Restarting the pipeline resumes from the marker; that restart is the operator's approval. `evolve` accepts additive changes and still halts on incompatible ones. A change made while the connector was down always halts. `dlq` is rejected with `postgres.schema_drift.policy.unsupported`.
+- **Resumable snapshots (#318, #319, #321).** Positions are versioned and carry a low watermark, so a crash mid-snapshot resumes without a gap. A resumed snapshot reads without the original transaction snapshot, so it can produce duplicates (never a gap); its records carry `postgres.snapshot.resumed=true`.
+- **Values no longer depend on the host time zone or the pgx version (#361).** On hosts not set to UTC with `logrepl.withAvroSchema: true` (the default), `timestamp` (without time zone) values were shifted by the host's UTC offset. Rows already written downstream from such columns are wrong; re-snapshot the affected tables. `timestamptz` is always emitted in UTC (`Z`). `tsvector` is emitted as text. pgx moves to 5.11.0 (GO-2026-5004).
+- pgx's new `channel_binding=prefer` default is mapped to `disable`, which keeps the previous SCRAM behaviour; `channel_binding=require` is opt-in (#404).
+- **Resume from a Debezium offset (#411, #413).** New setting `logrepl.import.debeziumOffset`, written by `conduit migrate kafka-connect --cutover`. It requires `snapshotMode` `never`, `cdcMode` `logrepl`, and a slot other than Debezium's.
+- **Destination fixes (#415).** JSON integers above 2^53 went through `float64`: two such ids collapsed into one row, and a delete could remove the wrong row. Whole numbers are now exact. Tables whose columns are all key columns can be written. A create or update with no fields fails with `postgres.destination.payload_empty`. `Write` no longer removes key columns from the record, and identifiers containing `"` are quoted correctly.
+- Go 1.26.9, `hamba/avro` replaced by `iskorotkov/avro` (#349), and `conduit-connector-sdk` v0.16.0.
+
+**What changed in v0.16.0**
+- **The destination acked schema-drift markers without proof (#418).** In v0.15.0 the destination skipped and acked, without writing, any record whose metadata had `postgres.schema.drift=true`, including a real row from another source or processor. It now skips a marker only when its position, written by the Postgres source, names it as a marker. A marker-shaped record without that position stops the pipeline with `postgres.destination.drift_marker_unverified`. Marker positions carry a new `schema_drift_marker` field (position format version 3), which older builds ignore.
+- **Who was affected by the v0.15.0 drift-marker ack:** pipelines that wrote to the v0.15.0 Postgres destination where a record that was not a drift marker carried `postgres.schema.drift=true`. That can happen when a processor sets or copies that metadata, when a source turns it into metadata (for example Kafka headers written by an earlier pipeline), or when it was set by hand. Markers emitted by the Postgres source carry no row, so skipping them lost nothing. v0.15.0 logged each skip only at Debug (`skipping schema-drift marker record at the destination`). If any pipeline config or processor sets that key, re-send the affected tables (re-snapshot) after upgrading to v0.16.0 or later.
+- **Column type changes no longer convert values silently (#367, fixed in #422).** After `ALTER TABLE ... ALTER COLUMN ... TYPE` on a running pipeline, the destination kept sending values typed for the old column and Postgres converted them (5/2 into a column changed to `integer` was stored as 3). The destination now describes each statement before it runs it, so such a value fails the write.
+- Moves to `conduit-connector-sdk` v0.17.0, `conduit-commons` v0.10.0 and `conduit-connector-protocol` v0.11.0. The plugin offers connector protocol v3 (lossless structured values) and falls back to v2 when Conduit does not support it.
+- Fewer per-record allocations when decoding CDC changes (#430).
+
+**Breaking or behaviour changes**
+- Pipelines halt on schema drift by default from v0.15.0. Set `logrepl.schemaDrift.policy: evolve` to accept additive changes.
+- In a Postgres to Kafka (or file) to Postgres setup, drift markers lose their position on the hop, so from v0.16.0 they stop the destination. Drop them before the hop with a filter processor on `postgres.schema.drift`.
+- Describing each statement costs destination throughput: 35% fewer rows per second at the default `sdk.batch.size` and 16% fewer at 1000 on the committed benchmark. If your tables never change type while a pipeline runs, add `default_query_exec_mode=cache_statement` to the destination `url` to keep the previous speed; the destination logs a warning when you do.
+
+### S3 v0.10.0
+
+[v0.10.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.10.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- Includes the CDC skip fixes and the destination delete fix from [v0.9.5](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.9.5), with the new `lookbackPeriod` setting.
+- **Snapshot objects are no longer delivered again at the CDC handoff (#1052).** This was open issue #1040 in v0.9.5.
+- **The `json` format refuses invalid UTF-8** in a record's key, payload, position or metadata with `s3.destination.invalid_utf8`. Before, the bytes were replaced with U+FFFD and the record was acked.
+- **Server-side encryption is configurable (#1051).** New destination settings `aws.serverSideEncryption` (`AES256`, `aws:kms`, `aws:kms:dsse`, or empty) and `aws.sseKmsKeyId`. Before, every object was written with `AES256`, which overrode a bucket default of SSE-KMS without any log line. When the setting is empty, `Open` logs the warning `s3.destination.bucket_unencrypted` if the bucket has no default encryption.
+- **Kafka Connect S3 sink partitioners (#1054).** New destination setting `partitioner` (`none` by default, `default`, `field`, `time`, `hourly`, `daily`) with `partitioner.fields`, `partitioner.pathFormat`, `partitioner.duration`, `partitioner.timezone`, `partitioner.timestampExtractor` and `partitioner.timestampField`. With `prefix: topics` the key layout matches the Kafka Connect S3 sink's directories; file names differ. `partitioner: none` writes what v0.9.5 writes.
+- **`bytearray` format and gzip compression (#1053).** `format: bytearray` writes payload bytes with a separator; a record without a payload fails with `s3.destination.null_value`. `compression` accepts `none` or `gzip` for `json` and `bytearray`, and `none`, `gzip` or `snappy` for Parquet (default `gzip`, unchanged output).
+- The `aws.pathStyle` hint is no longer logged for real AWS S3 endpoints (#1028).
+- Go 1.26.9, `conduit-commons` v0.8.0 (no more `hamba/avro`), and `conduit-connector-sdk` v0.16.1, which fixes a 60-second stall on graceful stop when the last record exactly filled a batch and a batcher deadlock.
+
+**Breaking or behaviour changes**
+- The destination no longer sends `AES256` on every write. With no setting, objects get the bucket's default encryption; on AWS that is SSE-S3 unless the bucket is configured otherwise. If you relied on the implicit `AES256`, set `aws.serverSideEncryption: AES256`. **On S3-compatible stores without a default encryption configuration (MinIO, for example), objects are now stored unencrypted unless the setting is given.**
+- An unknown encryption mode (including `aes256` in the wrong case), or a KMS key without a KMS mode, fails at configuration time.
+
+### Elasticsearch v0.5.0
+
+[v0.5.0](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.5.0) ·
+[Connector page](/docs/using/connectors/list/elasticsearch)
+
+**What changed**
+- **Avro decimals are written as exact decimal text (#171, fixed in #172).** A decimal reached Elasticsearch as a ratio string such as `"-15432/125"`, which dynamic mappings indexed as text and numeric mappings rejected. It is now `"-123.456"`, padded to the scale in the payload schema. The record key (the document `_id`) is unchanged.
+- A batch with a decimal fails before anything is sent, with nothing written, when the schema lookup fails or the schema does not parse on its own (the latter is permanent, and the error says so).
+- Go 1.26.9, `conduit-connector-sdk` v0.15.0 and `conduit-commons` v0.8.0; `hamba/avro` is no longer in the dependency graph (#170). Go 1.26.9 is the minimum to build from source.
+
+**Breaking or behaviour changes**
+- Documents written from Avro payloads hold `"-123.456"` where they held `"-15432/125"`. A document changes when its record is written again; documents that are not re-written keep the ratio until a re-snapshot or reindex. Indexes that map the field as a number start accepting records they rejected.
+- When a record's payload or key is Avro-encoded, every empty array, at any depth, is written as `[]` instead of `null`. Only the stored `_source` changes; indexing and queries are unaffected.
+- The source's `sdk.schema.extract.key.enabled` now defaults to `false`. Earlier releases never Avro-encoded keys even though the default said `true`, so pipelines that do not set it see no change. Set it to `true` to encode keys with a schema registered under `<index>.key`.
+
+### File v0.10.10
+
+[v0.10.10](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.10.10) ·
+[Connector page](/docs/using/connectors/list/file)
+
+**What changed**
+- The destination buffers writes and flushes once per `Write` call instead of one system call per record (#129). The buffer is flushed before `Write` returns, so records are acked only after their bytes are written, and `Teardown` flushes before closing. Output is byte-identical.
+- GitHub Actions are pinned by commit SHA.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version these releases are built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Elasticsearch v0.5.0 (`conduit-commons` v0.8.0, all four): Elasticsearch v0.7.0.
+- File v0.10.10 (`conduit-commons` v0.8.0, all four): File v0.12.0.
+- MySQL v0.4.0 (`conduit-commons` v0.8.0, all four): MySQL v0.6.0.
+- Postgres v0.15.0 (`conduit-commons` v0.8.0, all four): Postgres v0.18.0.
+- Postgres v0.16.0 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Postgres v0.18.0.
+- S3 v0.10.0 (`conduit-commons` v0.8.0, all four): S3 v0.12.0.
+
+File, Postgres and S3 are also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)

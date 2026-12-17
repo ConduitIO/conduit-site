@@ -1,0 +1,85 @@
+---
+slug: '2026-10-25-connector-releases'
+title: 'Connector releases: October 24 to October 25, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, mysql, kafka, s3]
+---
+
+New releases of the Postgres, MySQL, Kafka and S3 connectors. **Postgres v0.17.5 refuses a replication slot that was dropped and recreated under the same name (`postgres.source.slot_replaced`), and needs the connector's role to be able to call `pg_logical_emit_message`: check that before you upgrade.** MySQL v0.6.0 fixes binlog replication running in plaintext when the DSN asked for TLS. Postgres, MySQL and S3 stop writing record keys and row values into logs and errors.
+
+<!--truncate-->
+
+### Postgres v0.17.5, v0.18.0
+
+[v0.17.5](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.17.5) ·
+[v0.18.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.18.0) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**Fixed: changes skipped on a slot replaced under the same name.** A slot dropped and created again under the same name exists, is healthy and is past the saved position, so a resume on it skipped every change in between without an error. Postgres gives a slot no identity, so from v0.17.5 the connector keeps one: every position carries a slot identity (position format version 4), and the connector writes it into the WAL as a logical decoding message (a beacon, prefix `conduit.postgres.slot_identity`). On resume it checks the slot for that beacon.
+
+**What changed**
+- v0.17.5: a slot that cannot be proven to be the position's is refused with `postgres.source.slot_replaced`. This also covers the pipeline's own slot when another client advanced or consumed it (`pg_replication_slot_advance`, `pg_logical_slot_get_changes`) past changes the pipeline had not delivered. A slot moved only over changes that were delivered and acked is accepted.
+- v0.17.5: a position written on another WAL history is refused with `postgres.source.wal_history_changed`: a different server at the same address, a point-in-time recovery or failover that left the position's timeline before the position, a restore to an earlier timeline, or a server whose WAL is behind the position.
+- v0.17.5: a check that cannot read the slot (timeout, query error) refuses the start with `postgres.source.slot_identity_check_failed`, which is retried. `logrepl.slotIdentity.checkTimeout` (default 10 minutes) bounds the check.
+- v0.17.5: if beacons cannot be written while the pipeline runs, the connector logs `postgres.source.slot_beacon_unavailable` and holds the idle slot for at most `logrepl.slotIdentity.beaconFailureTimeout` (default 5 minutes), then lets it advance so its WAL cannot fill the disk. Until a beacon gets through again, a restart is refused with `slot_replaced`.
+- v0.17.5: `logrepl.allowWALGap: true` accepts a replaced slot or a changed WAL history for one start, with a DATA LOSS warning. It never accepts a slot the check could not read.
+- v0.17.5: record keys, primary key values and row values no longer appear in trace and debug logs, in the snapshot fetcher's log lines, or in source and destination errors. Errors name the column and a salted per-process hash instead. Destination errors from the server keep the SQLSTATE and the schema, table, column and constraint names and drop the message text.
+- v0.18.0: when the host supplies a network dialer, every connection the connector opens goes through it. Without one nothing changes.
+
+**Upgrade steps**
+- **Before upgrading to v0.17.5**, check that the connector's role may call `pg_logical_emit_message`. Postgres grants it to `PUBLIC` by default; only databases that revoked it are affected. On Postgres 17 and later run `SELECT has_function_privilege('<role>', 'pg_logical_emit_message(boolean, text, text, boolean)', 'EXECUTE');`, on 14 to 16 use the signature `(boolean, text, text)`. If it returns false, grant `EXECUTE` on that function to the role, or the first start fails with `postgres.source.slot_beacon_failed`.
+- A position saved by v0.17.4 or earlier has no slot identity. When its slot is past the position (the usual case), the connector takes the slot over and logs `postgres.source.slot_identity_unverified` with `unproven_wal_bytes`; the first start also logs `postgres.source.wal_history_unverified`. Protection begins at the first record saved after the upgrade.
+- If anyone dropped and recreated a pipeline's slot, or restored or replaced its source database, since that pipeline last delivered a record, re-snapshot that pipeline: the changes in between may be gone, and nothing can tell after the fact.
+- After a `pg_upgrade`, the start is refused with `wal_history_changed` or `slot_replaced`. If the pipeline had delivered every change before the upgrade, start once with `logrepl.allowWALGap: true` and remove it after a record has been delivered. Otherwise re-snapshot.
+
+**Breaking or behaviour changes**
+- Moving the slot by hand (`pg_replication_slot_advance`), `pg_upgrade`, and a rollback to v0.17.4 or earlier that ran while the pipeline was idle all lead to `postgres.source.slot_replaced` on the next start. When you know nothing was skipped, start once with `logrepl.allowWALGap: true` and remove it after the pipeline resumed.
+- On Postgres 13 and on standbys, positions carry no identity and the connector logs `postgres.source.slot_identity_unsupported`. A position that does carry an identity is refused there with `postgres.source.slot_identity_unprovable`.
+- The connector writes one small transaction per start and at most one per status interval (10 seconds) while idle. Other logical consumers that decode messages, such as Debezium with messages enabled, see the beacons. The connector logs `postgres.source.slot_beacon_public` while `PUBLIC` may call `pg_logical_emit_message`.
+- The beacon key lives in the pipeline's positions, which reach destinations and Conduit's API. Treat the position store as sensitive.
+
+### MySQL v0.6.0
+
+[v0.6.0](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.6.0) ·
+[Connector page](/docs/using/connectors/list/mysql)
+
+**What changed**
+- **Fixed: binlog replication in plaintext with a TLS DSN.** With `tls=...` in the DSN, the snapshot and destination connections used TLS, but the binlog replication and metadata connections did not. They now use the DSN's TLS configuration.
+- Primary key values and row data no longer appear in source logs. Lines log counts, types and a salted per-process hash of the key.
+- Errors no longer repeat row values. MySQL server errors keep only the error number and SQLSTATE, record keys in errors are hashed, and a delete key that does not fit a `DECIMAL`, `FLOAT`, `DATE`, `DATETIME`, `TIMESTAMP`, `TIME` or `YEAR` column is refused before it reaches the server.
+- When the host supplies a network dialer, every connection the connector opens goes through it. Without one nothing changes.
+- Moves to `conduit-commons` v0.13.0 and `conduit-connector-sdk` v0.17.1.
+
+### Kafka v0.16.0
+
+[v0.16.0](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.16.0) ·
+[Connector page](/docs/using/connectors/list/kafka)
+
+**What changed**
+- When a topic template renders empty, the destination error reports a salted per-process hash of the record key instead of the key, and no longer panics for a record without a key.
+- When the host supplies a network dialer, every Kafka client the connector creates uses it, including brokers discovered later and reconnects. Without one nothing changes.
+
+### S3 v0.12.0
+
+[v0.12.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.12.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- Validation errors and warnings for `aws.endpoint` no longer print user info, query parameter values or fragments of the URL.
+- Object keys and positions no longer appear in logs or errors; they are replaced by a salted per-process hash. `version_id` and `upload_id` stay in log lines so you can find the object with your own credentials. Transport errors name only the URL's scheme and host, and the message text of a store's error response is withheld.
+- When the host supplies a network dialer, every connection the connector opens, including the credential providers, goes through it. Without one nothing changes.
+- Moves to the protocol-v3 stack: `conduit-connector-protocol` v0.11.1, `conduit-connector-sdk` v0.17.2, `conduit-commons` v0.13.0 (from protocol v0.10.0, SDK v0.16.1 and commons v0.8.2).
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect the `conduit-commons` version this release is built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases in this post, and the first release that fixes them:
+- Postgres v0.17.5 (`conduit-commons` v0.10.0, GHSA-2cr9-8q6v-733r and GHSA-fhm8-v27h-q65j): Postgres v0.18.0.
+
+Postgres is also built into Conduit, and a built-in connector uses the `conduit-commons` version Conduit is built with. Conduit v0.20.5, and v0.20.7 and later, carry a fixed version. Conduit v0.20.4 and earlier, and v0.20.6 (built with `conduit-commons` v0.8.0), are affected. As standalone plugins, upgrade to the fixed releases above.
+
+![scarf pixel conduit-site-changelog](https://static.scarf.sh/a.png?x-pxid=b43cda70-9a98-4938-8857-471cc05e99c5)
