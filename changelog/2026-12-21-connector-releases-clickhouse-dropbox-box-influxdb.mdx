@@ -6,13 +6,14 @@ toc_max_heading_level: 4
 tags: [conduit, connector, release, connector-release, clickhouse, influxdb, dropbox, box]
 ---
 
-ClickHouse v0.2.0, InfluxDB v0.2.0, Dropbox v0.1.2 and Box v0.1.2 are out. InfluxDB v0.2.0 is also breaking: the source
+ClickHouse v0.2.0, InfluxDB v0.2.0, Dropbox v0.1.2 and Box v0.1.2 are out. ClickHouse v0.2.0 is a breaking release: the
+source needs `ordering.guarantee: insert-monotonic`, the destination has a new `write.mode`, unknown parameters are
+refused, and the position format changes in a way you cannot downgrade from. InfluxDB v0.2.0 is also breaking: the source
 needs `ordering.guarantee: within-lookback`, refuses a v0.1.x position until you reset it, and fixes a source that stopped
-reading after its first poll and resume paths that lost points. ClickHouse v0.2.0 is a breaking release: the source needs
-`ordering.guarantee: insert-monotonic`, the destination has a new `write.mode`, unknown parameters are refused, and the
-position format changes in a way you cannot downgrade from. Dropbox v0.1.2 fixes the upload request, which broke on a
+reading after its first poll and resume paths that lost points. Dropbox v0.1.2 fixes the upload request, which broke on a
 quote in a path and could store a file under another name when the path had a backslash, and refuses a path that is not
-valid UTF-8. All three move `conduit-commons` to a version that fixes four Avro advisories.
+valid UTF-8. All four move `conduit-commons` to a version that fixes four Avro advisories (ClickHouse to v0.12.1, the
+others to v0.14.0).
 
 <!--truncate-->
 
@@ -73,15 +74,18 @@ valid UTF-8. All three move `conduit-commons` to a version that fixes four Avro 
 **Position compatibility**
 - A version 1 position is resumed with the ordering value inclusive: rows that tie with the last value are read again
   (at-least-once), not skipped.
-- On a `Date`, `DateTime` or `DateTime64` ordering column, v0.1.0 stored an RFC 3339 time. It is converted to the same
-  instant in UTC, at the column's precision, so the resume starts at the same instant. A v0.1.0 position in the hour
-  clocks go back resumes at its own instant.
+- On a `DateTime` or `DateTime64` ordering column, v0.1.0 stored an RFC 3339 time. It is converted to the same instant in
+  UTC, at the column's precision, so the resume starts at the same instant. On a `Date` column the calendar date is kept as
+  written. A version 1 time that is not RFC 3339 is refused with `CLICKHOUSE_POSITION_UNSUPPORTED`; reset the position. A
+  v0.1.0 position in the hour clocks go back resumes at its own instant.
 - If converting a version 1 position fails on the server or the connection, Open fails with
   `CLICKHOUSE_POSITION_CONVERSION_FAILED`. Retry; the position is unchanged. Do not reset it: with `snapshot: false` a
   reset skips rows.
-- A version 1 number above 2^53 has been through a float64 and is refused with `CLICKHOUSE_POSITION_UNSUPPORTED`. Reset the
+- A version 1 number of 2^53 or more has been through a float64 and is refused with `CLICKHOUSE_POSITION_UNSUPPORTED`. Reset the
   position.
 - v0.1.1's source could not open, so it wrote no positions.
+- The upgrade test resumes `DateTime64(3)` positions mid-snapshot only: v0.1.0 never reached change capture on a sub-second
+  `DateTime64` column.
 
 **Downgrade warning.** Downgrade is not supported. v0.1.0 with `snapshot: false` skips rows on a version 2 position. To go
 back, reset the position and use `snapshot: true`.
@@ -101,7 +105,7 @@ source fixes, and the position format changes, so read the breaking changes befo
 - **`ordering.guarantee: within-lookback` is required.** The source refuses to start without it
   (`influxdb.source.ordering_undeclared`). The guarantee is relative to the newest point already in InfluxDB: a point
   written later than `lookback` (default `5m`) behind the newest point is outside it and may never be read. Size
-  `lookback` for your slowest writer. A negative lookback is refused with `influxdb.source.lookback_invalid`.
+  `lookback` for your slowest writer. A negative `lookback` or `clockSkew`, or a `lookback.maxPoints` below 1, is refused with `influxdb.source.lookback_invalid`.
 - **A v0.1.x position is refused** (`influxdb.source.position_v1_unverifiable`, which names the measurement). v0.1.x read
   one field at a time and one series at a time, so the time it stored is the time of the last record emitted, not a point
   before which everything was emitted. An inclusive resume from it could skip records, so none is offered. Reset the
@@ -156,7 +160,7 @@ source fixes, and the position format changes, so read the breaking changes befo
 3. Expect duplicates after the reset: the source reads each measurement from the beginning.
 4. Check the writers' clocks: a point more than `clockSkew` ahead now stops the source.
 
-**Security.** `conduit-commons` v0.6.0 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and
+**Security.** `conduit-commons` v0.5.4 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and
 GHSA-fhm8-v27h-q65j. Built with Go 1.26.12, `golang.org/x/net` v0.64.0 and `google.golang.org/grpc` v1.83.2, the SDK stays
 at v0.14.1, and `govulncheck` reports no reachable vulnerability, where the v0.1.0 dependency set had 11. The binary
 reports its version instead of `(devel)`.
@@ -188,7 +192,7 @@ This release has no release-notes file in the repository; the notes come from it
   including download, chunk upload and close session, because the value travels in an HTTP header. The release was tested
   against real Dropbox: six file names (accents with quotes, CJK and an emoji, `naïve café`, CJK, an emoji, a double
   quote, an apostrophe) were uploaded, downloaded by the exact path, listed and deleted in CI, and all passed.
-- **Security.** `conduit-commons` v0.6.0 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and
+- **Security.** `conduit-commons` v0.5.4 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and
   GHSA-fhm8-v27h-q65j, in the Avro schema path that the SDK links by default. Built with Go 1.26.12,
   `golang.org/x/net` v0.64.0 and `google.golang.org/grpc` v1.83.2; the SDK stays at v0.14.1. `govulncheck` reports no
   reachable vulnerability, where the v0.1.1 dependency set had 11.
@@ -217,7 +221,7 @@ This release has no release-notes file in the repository; the notes above come f
 A security release. There is no configuration change.
 
 **What changed**
-- **Security.** `conduit-commons` v0.6.0 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr
+- **Security.** `conduit-commons` v0.5.4 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr
   and GHSA-fhm8-v27h-q65j in the Avro schema path. The schema serde is linked through the SDK's schema support (on by
   default), so the vulnerable code was in the shipped binary. The schema path now uses `github.com/iskorotkov/avro/v2`
   instead of the archived `github.com/hamba/avro/v2`. Built with Go 1.26.12, `golang.org/x/net` v0.64.0 and
