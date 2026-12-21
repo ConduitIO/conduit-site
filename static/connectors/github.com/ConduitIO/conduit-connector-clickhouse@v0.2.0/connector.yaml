@@ -1,0 +1,285 @@
+version: "1.0"
+specification:
+  name: clickhouse
+  summary: ClickHouse source and destination plugin for Conduit, written in Go.
+  description: |-
+    ClickHouse connector is one of Conduit plugins. It provides both a Source
+    and a Destination ClickHouse connector.
+  version: v0.2.0
+  author: Meroxa, Inc. & Yalantis
+  source:
+    parameters:
+      - name: orderingColumn
+        description: |-
+          OrderingColumn is a name of a column that the connector will use for ordering rows.
+          It must not be Nullable. Rows that tie on it are told apart by the key
+          columns, so the order is total.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: table
+        description: Table is the name of the table to read from or write to.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: url
+        description: |-
+          URL is the connection string of the ClickHouse database, for example
+          `clickhouse://user:password@host:9000/database`. The database in the
+          URL is the database the table lives in.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: batchSize
+        description: BatchSize is a size of rows batch.
+        type: int
+        default: "1000"
+        validations:
+          - type: greater-than
+            value: "0"
+          - type: less-than
+            value: "100001"
+      - name: keyColumns
+        description: KeyColumns are the names of the key columns, separated by commas.
+        type: string
+        default: ""
+        validations: []
+      - name: ordering.guarantee
+        description: |-
+          OrderingGuarantee is the declaration that the ordering column is
+          insert-monotonic: every row that appears in the table has an ordering
+          value strictly greater than every value this source has read, including
+          after deletes, TTL and truncation. The source cannot verify it, and a
+          row inserted at or below the cursor is never read, so the source
+          refuses to start without it (CLICKHOUSE_SOURCE_ORDERING_UNDECLARED).
+          The only value is `insert-monotonic`. A table that cannot give the
+          guarantee (late inserts, replica lag, a `DateTime` that two inserts can
+          share) is not a table this source can read.
+        type: string
+        default: ""
+        validations:
+          - type: inclusion
+            value: insert-monotonic
+      - name: snapshot
+        description: |-
+          Snapshot determines whether the connector
+          will take a snapshot of the entire table before it starts reading the append-only tail (new rows only).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.batch.delay
+        description: |-
+          Maximum delay before an incomplete batch is read from the source. 0
+          returns what is already queued without waiting.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets read from the source.
+        type: int
+        default: "100"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.schema.context.enabled
+        description: |-
+          Specifies whether to use a schema context name. If set to false, no schema context name will
+          be used, and schemas will be saved with the subject name specified in the connector
+          (not safe because of name conflicts).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.context.name
+        description: |-
+          Schema context name to be used. Used as a prefix for all schema subject names.
+          If empty, defaults to the connector ID.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and encode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.key.subject
+        description: |-
+          The subject of the key schema. If the record metadata contains the field
+          "opencdc.collection" it is prepended to the subject name and separated
+          with a dot.
+        type: string
+        default: key
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and encode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.subject
+        description: |-
+          The subject of the payload schema. If the record metadata contains the
+          field "opencdc.collection" it is prepended to the subject name and
+          separated with a dot.
+        type: string
+        default: payload
+        validations: []
+      - name: sdk.schema.extract.type
+        description: The type of the payload schema.
+        type: string
+        default: avro
+        validations:
+          - type: inclusion
+            value: avro
+  destination:
+    parameters:
+      - name: table
+        description: Table is the name of the table to read from or write to.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: url
+        description: |-
+          URL is the connection string of the ClickHouse database, for example
+          `clickhouse://user:password@host:9000/database`. The database in the
+          URL is the database the table lives in.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: columns.useDefaults
+        description: |-
+          UseDefaults lets a record that has no value for a column with a DEFAULT
+          be inserted without it, so the server applies the default. Off by
+          default: a record that lacks a column is refused with
+          CLICKHOUSE_COLUMN_MISSING instead of getting the type's zero value or a
+          default nobody chose. A Nullable column with no value is NULL either way.
+        type: bool
+        default: "false"
+        validations: []
+      - name: deleted.column
+        description: |-
+          DeletedColumn is the is_deleted column of the ReplacingMergeTree table
+          (the second argument of the engine). A delete record in `versioned`
+          mode is a row with this column set to 1.
+        type: string
+        default: ""
+        validations: []
+      - name: keyColumns
+        description: KeyColumns are the names of the key columns, separated by commas.
+        type: string
+        default: ""
+        validations: []
+      - name: mutation.timeout
+        description: MutationTimeout bounds the wait for one mutation in `mutation` mode.
+        type: duration
+        default: 5m
+        validations: []
+      - name: tables.allowed
+        description: |-
+          TablesAllowed lists tables, besides `table`, that the record metadata
+          `clickhouse.table` may name. Any other table name in the metadata is
+          refused with CLICKHOUSE_TABLE_NOT_ALLOWED.
+        type: string
+        default: ""
+        validations: []
+      - name: version.column
+        description: |-
+          VersionColumn is the version column of the ReplacingMergeTree table
+          (the first argument of the engine). Needed by `versioned`.
+        type: string
+        default: ""
+        validations: []
+      - name: version.from
+        description: |-
+          VersionFrom says where the version of a record comes from:
+          `metadata:<key>` reads a record metadata value, `payload:<column>`
+          reads a payload field. The value must be monotonic per key and
+          identical every time the same change is read (a row version, a log
+          sequence number). It is converted to the column's type exactly. The
+          wall clock and opencdc.readAt are never used: readAt is stamped again
+          on every read. Needed by `versioned`.
+        type: string
+        default: ""
+        validations: []
+      - name: write.mode
+        description: |-
+          WriteMode is how records are applied. `plain` inserts create and
+          snapshot records and refuses update and delete records with
+          CLICKHOUSE_ENGINE_UNSUPPORTED_OP; a record redelivered after a crash is
+          inserted again, so a MergeTree table can hold duplicates. `mutation`
+          applies updates and deletes with ALTER TABLE ... UPDATE/DELETE and
+          waits for each mutation (mutations_sync = 2); mutations rewrite data
+          parts, so use it for low-rate corrections only. `versioned` writes
+          every record, deletes included, as an insert into a ReplacingMergeTree
+          table with a version column (and an is_deleted column for deletes);
+          a redelivered record has the same version and collapses at merge.
+          `auto` (the default) selects `versioned` for a ReplacingMergeTree table
+          when `version.column` is set, and `plain` otherwise.
+        type: string
+        default: auto
+        validations:
+          - type: inclusion
+            value: auto,plain,mutation,versioned
+      - name: sdk.batch.delay
+        description: Maximum delay before an incomplete batch is written to the destination.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets written to the destination.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.burst
+        description: |-
+          Allow bursts of at most X records (0 or less means that bursts are not
+          limited). Only takes effect if a rate limit per second is set. Note that
+          if `sdk.batch.size` is bigger than `sdk.rate.burst`, the effective batch
+          size will be equal to `sdk.rate.burst`.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.perSecond
+        description: Maximum number of records written per second (0 means no rate limit).
+        type: float
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.record.format
+        description: |-
+          The format of the output record. See the Conduit documentation for a full
+          list of supported formats (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+        type: string
+        default: opencdc/json
+        validations: []
+      - name: sdk.record.format.options
+        description: |-
+          Options to configure the chosen output record format. Options are normally
+          key=value pairs separated with comma (e.g. opt1=val2,opt2=val2), except
+          for the `template` record format, where options are a Go template.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and decode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and decode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []

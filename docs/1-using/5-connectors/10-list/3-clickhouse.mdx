@@ -1,0 +1,287 @@
+---
+IMPORTANT: This file was generated using src/connectorgen/main.go. DO NOT EDIT.
+
+title: "clickhouse"
+description: "ClickHouse source and destination plugin for Conduit, written in Go."
+---
+
+import ReactDiffViewer from 'react-diff-viewer';
+import Chip from '@mui/material/Chip';
+import Box from "@mui/system/Box";
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import IconButton from '@mui/material/IconButton';
+import Stack from '@mui/material/Stack';
+import Link from '@mui/material/Link';
+import StarIcon from '@mui/icons-material/Star';
+import Tooltip from '@mui/material/Tooltip';
+
+# clickhouse
+
+<Box sx={{
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  marginBottom: 4,
+  borderRadius: 1,
+  padding: 2,
+  backgroundColor: 'rgba(0, 0, 0, 0.03)'
+}}>
+  {/* Author info */}
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <span>Author: Meroxa, Inc. \& Yalantis</span>
+    <Tooltip title="Created by the Conduit team">
+      <img src='/img/conduit/conduit-ring.png' width='18' alt="Conduit team logo" />
+    </Tooltip>
+  </Box>
+
+  {/* Divider */}
+  <Box sx={{ borderLeft: '1px solid rgba(0, 0, 0, 0.12)', height: 24 }} />
+
+  {/* GitHub link */}
+  <Link
+    href="https://github.com/ConduitIO/conduit-connector-clickhouse"
+    target="_blank"
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 0.5,
+      color: 'inherit',
+      textDecoration: 'none',
+      '&:hover': {
+        textDecoration: 'underline'
+      }
+    }}
+  >
+    <GitHubIcon sx={{ fontSize: '1.5rem' }} />
+  </Link>
+
+  {/* Stars */}
+  <Chip
+    icon={<StarIcon sx={{ fontSize: '1rem' }} />}
+    label="1"
+    size="small"
+    sx={{ height: 24 }}
+  />
+</Box>
+
+## Latest release
+
+- [clickhouse_v0.2.0_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_amd64.tar.gz)
+- [clickhouse_v0.2.0_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_amd64.tar.gz.sigstore.json)
+- [clickhouse_v0.2.0_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_arm64.tar.gz)
+- [clickhouse_v0.2.0_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_arm64.tar.gz.sigstore.json)
+- [clickhouse_v0.2.0_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_amd64.tar.gz)
+- [clickhouse_v0.2.0_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_amd64.tar.gz.sigstore.json)
+- [clickhouse_v0.2.0_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_arm64.tar.gz)
+- [clickhouse_v0.2.0_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_arm64.tar.gz.sigstore.json)
+- [conduit-connector-clickhouse_0.2.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Darwin_arm64.tar.gz)
+- [conduit-connector-clickhouse_0.2.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-clickhouse_0.2.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Linux_arm64.tar.gz)
+- [conduit-connector-clickhouse_0.2.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Linux_i386.tar.gz)
+- [conduit-connector-clickhouse_0.2.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Linux_x86_64.tar.gz)
+- [conduit-connector-clickhouse_0.2.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Windows_arm64.tar.gz)
+- [conduit-connector-clickhouse_0.2.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Windows_i386.tar.gz)
+- [conduit-connector-clickhouse_0.2.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Windows_x86_64.tar.gz)
+
+## Description
+
+ClickHouse connector is one of Conduit plugins. It provides both a Source
+and a Destination ClickHouse connector.
+
+## Source Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-source
+        type: source
+        plugin: "clickhouse"
+        name: example-source
+        settings:
+          # OrderingColumn is a name of a column that the connector will use for
+          # ordering rows. It must not be Nullable. Rows that tie on it are told
+          # apart by the key columns, so the order is total.
+          # Type: string
+          orderingColumn: ""
+          # Table is the name of the table to read from or write to.
+          # Type: string
+          table: ""
+          # URL is the connection string of the ClickHouse database, for example
+          # `clickhouse://user:password@host:9000/database`. The database in the
+          # URL is the database the table lives in.
+          # Type: string
+          url: ""
+          # BatchSize is a size of rows batch.
+          # Type: int
+          batchSize: "1000"
+          # KeyColumns are the names of the key columns, separated by commas.
+          # Type: string
+          keyColumns: ""
+          # OrderingGuarantee is the declaration that the ordering column is
+          # insert-monotonic: every row that appears in the table has an
+          # ordering value strictly greater than every value this source has
+          # read, including after deletes, TTL and truncation. The source cannot
+          # verify it, and a row inserted at or below the cursor is never read,
+          # so the source refuses to start without it
+          # (CLICKHOUSE_SOURCE_ORDERING_UNDECLARED). The only value is
+          # `insert-monotonic`. A table that cannot give the guarantee (late
+          # inserts, replica lag, a `DateTime` that two inserts can share) is
+          # not a table this source can read.
+          # Type: string
+          ordering.guarantee: ""
+          # Snapshot determines whether the connector will take a snapshot of
+          # the entire table before it starts reading the append-only tail (new
+          # rows only).
+          # Type: bool
+          snapshot: "true"
+          # Maximum delay before an incomplete batch is read from the source. 0
+          # returns what is already queued without waiting.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets read from the source.
+          # Type: int
+          sdk.batch.size: "100"
+          # Specifies whether to use a schema context name. If set to false, no
+          # schema context name will be used, and schemas will be saved with the
+          # subject name specified in the connector (not safe because of name
+          # conflicts).
+          # Type: bool
+          sdk.schema.context.enabled: "true"
+          # Schema context name to be used. Used as a prefix for all schema
+          # subject names. If empty, defaults to the connector ID.
+          # Type: string
+          sdk.schema.context.name: ""
+          # Whether to extract and encode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # The subject of the key schema. If the record metadata contains the
+          # field "opencdc.collection" it is prepended to the subject name and
+          # separated with a dot.
+          # Type: string
+          sdk.schema.extract.key.subject: "key"
+          # Whether to extract and encode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+          # The subject of the payload schema. If the record metadata contains
+          # the field "opencdc.collection" it is prepended to the subject name
+          # and separated with a dot.
+          # Type: string
+          sdk.schema.extract.payload.subject: "payload"
+          # The type of the payload schema.
+          # Type: string
+          sdk.schema.extract.type: "avro"
+```
+
+## Destination Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-destination
+        type: destination
+        plugin: "clickhouse"
+        name: example-destination
+        settings:
+          # Table is the name of the table to read from or write to.
+          # Type: string
+          table: ""
+          # URL is the connection string of the ClickHouse database, for example
+          # `clickhouse://user:password@host:9000/database`. The database in the
+          # URL is the database the table lives in.
+          # Type: string
+          url: ""
+          # UseDefaults lets a record that has no value for a column with a
+          # DEFAULT be inserted without it, so the server applies the default.
+          # Off by default: a record that lacks a column is refused with
+          # CLICKHOUSE_COLUMN_MISSING instead of getting the type's zero value
+          # or a default nobody chose. A Nullable column with no value is NULL
+          # either way.
+          # Type: bool
+          columns.useDefaults: "false"
+          # DeletedColumn is the is_deleted column of the ReplacingMergeTree
+          # table (the second argument of the engine). A delete record in
+          # `versioned` mode is a row with this column set to 1.
+          # Type: string
+          deleted.column: ""
+          # KeyColumns are the names of the key columns, separated by commas.
+          # Type: string
+          keyColumns: ""
+          # MutationTimeout bounds the wait for one mutation in `mutation` mode.
+          # Type: duration
+          mutation.timeout: "5m"
+          # TablesAllowed lists tables, besides `table`, that the record
+          # metadata `clickhouse.table` may name. Any other table name in the
+          # metadata is refused with CLICKHOUSE_TABLE_NOT_ALLOWED.
+          # Type: string
+          tables.allowed: ""
+          # VersionColumn is the version column of the ReplacingMergeTree table
+          # (the first argument of the engine). Needed by `versioned`.
+          # Type: string
+          version.column: ""
+          # VersionFrom says where the version of a record comes from:
+          # `metadata:<key>` reads a record metadata value, `payload:<column>`
+          # reads a payload field. The value must be monotonic per key and
+          # identical every time the same change is read (a row version, a log
+          # sequence number). It is converted to the column's type exactly. The
+          # wall clock and opencdc.readAt are never used: readAt is stamped
+          # again on every read. Needed by `versioned`.
+          # Type: string
+          version.from: ""
+          # WriteMode is how records are applied. `plain` inserts create and
+          # snapshot records and refuses update and delete records with
+          # CLICKHOUSE_ENGINE_UNSUPPORTED_OP; a record redelivered after a crash
+          # is inserted again, so a MergeTree table can hold duplicates.
+          # `mutation` applies updates and deletes with ALTER TABLE ...
+          # UPDATE/DELETE and waits for each mutation (mutations_sync = 2);
+          # mutations rewrite data parts, so use it for low-rate corrections
+          # only. `versioned` writes every record, deletes included, as an
+          # insert into a ReplacingMergeTree table with a version column (and an
+          # is_deleted column for deletes); a redelivered record has the same
+          # version and collapses at merge. `auto` (the default) selects
+          # `versioned` for a ReplacingMergeTree table when `version.column` is
+          # set, and `plain` otherwise.
+          # Type: string
+          write.mode: "auto"
+          # Maximum delay before an incomplete batch is written to the
+          # destination.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets written to the destination.
+          # Type: int
+          sdk.batch.size: "0"
+          # Allow bursts of at most X records (0 or less means that bursts are
+          # not limited). Only takes effect if a rate limit per second is set.
+          # Note that if `sdk.batch.size` is bigger than `sdk.rate.burst`, the
+          # effective batch size will be equal to `sdk.rate.burst`.
+          # Type: int
+          sdk.rate.burst: "0"
+          # Maximum number of records written per second (0 means no rate
+          # limit).
+          # Type: float
+          sdk.rate.perSecond: "0"
+          # The format of the output record. See the Conduit documentation for a
+          # full list of supported formats
+          # (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+          # Type: string
+          sdk.record.format: "opencdc/json"
+          # Options to configure the chosen output record format. Options are
+          # normally key=value pairs separated with comma (e.g.
+          # opt1=val2,opt2=val2), except for the `template` record format, where
+          # options are a Go template.
+          # Type: string
+          sdk.record.format.options: ""
+          # Whether to extract and decode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # Whether to extract and decode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+```

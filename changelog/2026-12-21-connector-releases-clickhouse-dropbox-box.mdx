@@ -1,0 +1,183 @@
+---
+slug: '2026-12-21-connector-releases-clickhouse-dropbox-box'
+title: 'Connector releases: ClickHouse v0.2.0, Dropbox v0.1.2 and Box v0.1.2'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, clickhouse, dropbox, box]
+---
+
+ClickHouse v0.2.0, Dropbox v0.1.2 and Box v0.1.2 are out. ClickHouse v0.2.0 is a breaking release: the source needs
+`ordering.guarantee: insert-monotonic`, the destination has a new `write.mode`, unknown parameters are refused, and the
+position format changes in a way you cannot downgrade from. Dropbox v0.1.2 fixes the upload request, which broke on a
+quote in a path and could store a file under another name when the path had a backslash, and refuses a path that is not
+valid UTF-8. All three move `conduit-commons` to a version that fixes four Avro advisories.
+
+<!--truncate-->
+
+### ClickHouse v0.2.0
+
+[v0.2.0](https://github.com/ConduitIO/conduit-connector-clickhouse/releases/tag/v0.2.0) ·
+[Connector page](/docs/using/connectors/list/clickhouse)
+
+**Breaking or behaviour changes**
+- **Source: `ordering.guarantee` is required.** The source refuses to start without `ordering.guarantee: insert-monotonic`
+  (`CLICKHOUSE_SOURCE_ORDERING_UNDECLARED`). The source reads an append-only tail. A row inserted at or below a value it
+  has already read is never read, and ClickHouse gives no way to detect that, so a table that cannot promise strictly
+  increasing ordering values is not supported.
+- **Destination: new `write.mode`** (`auto` by default, `plain`, `mutation`, `versioned`). Before, update and delete records
+  on an engine that could not apply them were logged and acknowledged, and mutations on `MergeTree` were asynchronous.
+  Now `auto` picks `versioned` for a `ReplacingMergeTree` table with `version.column` set and `plain` otherwise. `plain`
+  refuses update and delete records with `CLICKHOUSE_ENGINE_UNSUPPORTED_OP` and does not acknowledge them. To keep
+  applying updates and deletes on a `MergeTree` table, set `write.mode: mutation`. Mutations now wait for
+  `mutations_sync = 2` before the record is acknowledged.
+- **Destination: table engines.** Only `MergeTree` and `Log` family tables are opened. `Null`, `Memory`, `Buffer`, `Set`,
+  `Join`, `Distributed`, views and external engines are refused at Open.
+- **Unknown parameters are rejected** at configuration time (connector SDK v0.18.1).
+- **Position format version 2.** Version 1 positions (v0.1.0) are read and resumed; see below. Downgrade is not
+  supported.
+- **Values are converted to the column type exactly, or the record is refused.** There is no silent coercion or
+  truncation.
+
+**What changed**
+- **New settings.** Destination: `write.mode`, `version.column`, `version.from`, `deleted.column`, `tables.allowed`,
+  `mutation.timeout`. Source: `ordering.guarantee`.
+- **Error codes.** Every coded error names the parameter it concerns and a fix. Errors from the ClickHouse driver or server
+  are passed through and carry no code. Source: `CLICKHOUSE_SOURCE_ORDERING_UNDECLARED`, `CLICKHOUSE_SOURCE_REWOUND` (the
+  table was truncated, recreated or restored below the cursor), `CLICKHOUSE_POSITION_UNSUPPORTED`,
+  `CLICKHOUSE_POSITION_MISMATCH` and `CLICKHOUSE_POSITION_CONVERSION_FAILED`. Destination: `CLICKHOUSE_ENGINE_UNSUPPORTED_OP`,
+  `CLICKHOUSE_VERSION_UNDEFINED`, `CLICKHOUSE_VALUE_UNSUPPORTED`, `CLICKHOUSE_NULL_VIOLATION`, `CLICKHOUSE_SCHEMA_DRIFT`,
+  `CLICKHOUSE_TABLE_NOT_ALLOWED`, `CLICKHOUSE_MUTATION_NOT_APPLIED`, `CLICKHOUSE_COLUMN_MISSING` and
+  `CLICKHOUSE_ROW_NOT_FOUND`. Both: `CLICKHOUSE_TABLE_NOT_FOUND` at Open, and `CLICKHOUSE_CONFIG_INVALID`.
+- **Source cursor.** It is now `(orderingColumn, key columns, row hash)`, so rows that tie on the ordering value, or are
+  identical in every column, are no longer skipped across batches or restarts.
+- **DST fix.** The cursor is stored in UTC for `DateTime` and `DateTime64` ordering and key columns. In the hour clocks go
+  back, local wall-clock text names two instants, so a cursor in that hour went back an hour on every poll and the
+  source re-read the hour without end.
+- **Other fixes.** v0.1.0 re-read `DateTime64` rows with sub-second values without end, because it compared without the
+  fraction; v0.2.0 compares exactly. The source in v0.1.1 could not open on any ClickHouse server (`LIMIT ?` syntax error,
+  `code: 62`). A Teardown race is fixed.
+- **Security.** `conduit-commons` v0.6.0 to v0.12.1 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and
+  GHSA-fhm8-v27h-q65j, which all affect v0.1.1. Built with Go 1.26.12 and `golang.org/x/net` v0.64.0, which fix
+  GO-2026-7049, GO-2026-7051 and GO-2026-7052.
+- Connector SDK v0.12.0 to v0.18.1 and clickhouse-go 2.46.0 to 2.52.0.
+
+**Upgrade from v0.1.0**
+1. Source: add `ordering.guarantee: insert-monotonic` if your table meets it. If it does not, do not upgrade the source.
+2. Destination: set `write.mode`. Use `mutation` to keep applying updates and deletes on `MergeTree`, or `versioned` with
+   `version.column` and `version.from` on `ReplacingMergeTree`.
+3. Remove any parameter the connector does not document; it is now refused.
+4. Make sure the destination table is a `MergeTree` or `Log` family table.
+
+**Position compatibility**
+- A version 1 position is resumed with the ordering value inclusive: rows that tie with the last value are read again
+  (at-least-once), not skipped.
+- On a `Date`, `DateTime` or `DateTime64` ordering column, v0.1.0 stored an RFC 3339 time. It is converted to the same
+  instant in UTC, at the column's precision, so the resume starts at the same instant. A v0.1.0 position in the hour
+  clocks go back resumes at its own instant.
+- If converting a version 1 position fails on the server or the connection, Open fails with
+  `CLICKHOUSE_POSITION_CONVERSION_FAILED`. Retry; the position is unchanged. Do not reset it: with `snapshot: false` a
+  reset skips rows.
+- A version 1 number above 2^53 has been through a float64 and is refused with `CLICKHOUSE_POSITION_UNSUPPORTED`. Reset the
+  position.
+- v0.1.1's source could not open, so it wrote no positions.
+
+**Downgrade warning.** Downgrade is not supported. v0.1.0 with `snapshot: false` skips rows on a version 2 position. To go
+back, reset the position and use `snapshot: true`.
+
+Read the [full release notes](https://github.com/ConduitIO/conduit-connector-clickhouse/blob/v0.2.0/docs/releases/v0.2.0.md)
+before upgrading.
+
+### Dropbox v0.1.2
+
+[v0.1.2](https://github.com/conduitio-labs/conduit-connector-dropbox/releases/tag/v0.1.2) ·
+[Connector page](/docs/using/connectors/list/dropbox)
+
+**Breaking or behaviour changes**
+- **A path that is not valid UTF-8 is refused.** The destination refuses a record whose `opencdc.collection` or
+  `opencdc.file.name` is not valid UTF-8 before any request, with `dropbox.path_not_utf8`. The error names the metadata
+  key, not the value. The client refuses such a path in upload, download, close session and delete the same way. Before,
+  the raw byte went into a header and Dropbox refused it; on delete, the JSON encoder would have replaced it with U+FFFD
+  and deleted another path. The record now fails and the pipeline's error policy applies.
+- **Paths with quotes upload instead of failing, and paths with backslashes land under the right name.**
+
+**What changed**
+- **The upload argument is encoded as JSON.** `UploadFile` built its `Dropbox-API-Arg` header with `fmt.Sprintf` and no
+  escaping. A quote in the path produced invalid JSON and the upload failed. A crafted path such as `x", "mode": "add`
+  injected fields into the request. A backslash was read as a JSON escape, so `\n` in a path became a newline and the file
+  landed under another name, and the connector acknowledged it.
+- **Non-ASCII characters are escaped** as `\uXXXX` (a UTF-16 surrogate pair above U+FFFF) in every `Dropbox-API-Arg`,
+  including download, chunk upload and close session, because the value travels in an HTTP header. The release was tested
+  against real Dropbox: six file names (accents with quotes, CJK and an emoji, `naïve café`, CJK, an emoji, a double
+  quote, an apostrophe) were uploaded, downloaded by the exact path, listed and deleted in CI, and all passed.
+- **Security.** `conduit-commons` v0.6.0 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and
+  GHSA-fhm8-v27h-q65j, in the Avro schema path that the SDK links by default. Built with Go 1.26.12,
+  `golang.org/x/net` v0.64.0 and `google.golang.org/grpc` v1.83.2; the SDK stays at v0.14.1. `govulncheck` reports no
+  reachable vulnerability, where the v0.1.1 dependency set had 11.
+- **The binary reports its version.** `.goreleaser.yml` stamps the tag, so a released binary no longer reports `(devel)`.
+- **From `conduit-commons` v0.14.0.** There is no configuration change. With schema extraction off, an integer outside
+  ±(2^53−1) in a structured key or payload stops the pipeline instead of being rounded (Dropbox keys are
+  `{"file_path": string}` and payloads are raw, so this does not apply). Avro input with truncated or trailing bytes,
+  ambiguous union values and decimals that do not fit their scale are rejected. Empty Avro arrays decode to an empty list
+  instead of nil, and validation errors no longer repeat the value.
+
+**Upgrade steps**
+- Install v0.1.2. There is no configuration change.
+- Files written by v0.1.1 under a wrong name stay where they are. Finding them takes a listing of the destination folder
+  for names with control characters.
+- Rollback to v0.1.1 brings the upload bug back. There is no state to change.
+
+This release has no release-notes file in the repository; the notes above come from the release's pull requests
+([#29](https://github.com/conduitio-labs/conduit-connector-dropbox/pull/29) and
+[#30](https://github.com/conduitio-labs/conduit-connector-dropbox/pull/30)).
+
+### Box v0.1.2
+
+[v0.1.2](https://github.com/conduitio-labs/conduit-connector-box/releases/tag/v0.1.2) ·
+[Connector page](/docs/using/connectors/list/box)
+
+A security release. There is no configuration change.
+
+**What changed**
+- **Security.** `conduit-commons` v0.6.0 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr
+  and GHSA-fhm8-v27h-q65j in the Avro schema path. The schema serde is linked through the SDK's schema support (on by
+  default), so the vulnerable code was in the shipped binary. The schema path now uses `github.com/iskorotkov/avro/v2`
+  instead of the archived `github.com/hamba/avro/v2`. Built with Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.83.2. `govulncheck` reports no reachable vulnerability; v0.1.1, built with Go 1.24.2, had 49.
+- **The binary reports its version.** `.goreleaser.yml` stamps the tag with
+  `-X 'github.com/conduitio-labs/conduit-connector-box.version={{ .Tag }}'`. Without it a released binary kept
+  `version = "(devel)"`: the SDK replaces the version in `connector.yaml` with any non-empty value, so v0.1.1 reported
+  `(devel)`. From v0.1.2 it reports `v0.1.2`.
+
+**Behaviour changes from `conduit-commons` v0.14.0.** Box is a destination. The integer and Avro-decoding changes fail
+closed: values that used to be changed silently now produce an error.
+- Avro input with truncated or trailing bytes is rejected instead of partly decoded.
+- A value that matches more than one branch of an Avro union fails to encode instead of being guessed, and a decimal the
+  schema cannot represent fails to encode instead of being rounded.
+- With schema extraction turned off, an integer outside ±(2^53−1) in a structured key or payload stops the pipeline with
+  `ErrIntegerNotRepresentable` instead of being rounded.
+- Not fail-closed: an empty Avro array decodes to an empty list instead of nil, and validation errors no longer repeat the
+  offending value.
+
+**Upgrade steps.** Install v0.1.2 and check that no pipeline depends on an integer above ±(2^53−1) passing through a
+structured key or payload with schema extraction off. Rollback to v0.1.1 brings back the advisories and the rounding of
+large integers; there is no position or state.
+
+**Tested.** Box has no integration tests (`make test-integration` starts only a `hello-world` container) and one unit
+test. The change was verified by build, vet, lint and `govulncheck`, not by running the connector against Box.
+
+Read the [full release notes](https://github.com/conduitio-labs/conduit-connector-box/blob/v0.1.2/docs/releases/v0.1.2.md).
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect `conduit-commons` versions before the fixed ones. They apply to:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+Affected releases and the release that fixes them:
+- ClickHouse v0.1.1 (`conduit-commons` v0.6.0): ClickHouse v0.2.0.
+- Dropbox v0.1.1: Dropbox v0.1.2.
+- Box v0.1.1: Box v0.1.2.
+
+Earlier releases of these connectors were not checked.

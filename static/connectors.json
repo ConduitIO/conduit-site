@@ -26,6 +26,194 @@
     "fork_count": 1,
     "releases": [
       {
+        "tag_name": "v0.2.0",
+        "name": "v0.2.0",
+        "body": "# v0.2.0\n\n## Breaking changes\n\n- **Source: `ordering.guarantee` is required.** The source refuses to start without `ordering.guarantee: insert-monotonic` (`CLICKHOUSE_SOURCE_ORDERING_UNDECLARED`). The source reads an append-only tail; a row inserted at or below a value it has already read is never read, and ClickHouse gives no way to detect that. Tables that cannot promise strictly increasing ordering values are not supported (#277).\n- **Destination: `write.mode`.** New setting: `auto` (default), `plain`, `mutation`, `versioned`. Before, update and delete records on an engine that could not apply them were logged and acknowledged, and mutations on `MergeTree` were asynchronous. Now `auto` picks `versioned` for a `ReplacingMergeTree` table with `version.column` set and `plain` otherwise, and `plain` refuses update and delete records with `CLICKHOUSE_ENGINE_UNSUPPORTED_OP` without acknowledging them. To keep applying updates and deletes on a `MergeTree` table, set `write.mode: mutation`. Mutations now wait for `mutations_sync = 2` before the record is acknowledged (#276).\n- **Destination: table engines.** Only `MergeTree` and `Log` family tables are opened. `Null`, `Memory`, `Buffer`, `Set`, `Join`, `Distributed`, views and external engines are refused at Open (#276).\n- **Unknown parameters are rejected** at configuration time (SDK v0.18.1, #275).\n- **Position format version 2** (see below).\n\n## New settings\n\nDestination: `write.mode`, `version.column`, `version.from`, `deleted.column`, `tables.allowed`, `mutation.timeout` (#276). Source: `ordering.guarantee` (#277).\n\n## Error codes\n\nEvery coded error names the parameter it concerns and a fix. Errors from the ClickHouse driver or server are passed through and carry no code.\n\n- Source: `CLICKHOUSE_SOURCE_ORDERING_UNDECLARED`; `CLICKHOUSE_SOURCE_REWOUND` (the table was truncated, recreated or restored below the cursor); `CLICKHOUSE_POSITION_UNSUPPORTED` (the position cannot be read back exactly: a newer position version, a version 1 number above 2^53, a version 1 value of an unreadable type or a time that is not RFC 3339, or more key columns than configured); `CLICKHOUSE_POSITION_MISMATCH` (a hashed column dropped or retyped, or `orderingColumn`/`keyColumns` changed); `CLICKHOUSE_POSITION_CONVERSION_FAILED` (converting a version 1 position failed on the server or the connection: retry, do not reset).\n- Destination: `CLICKHOUSE_ENGINE_UNSUPPORTED_OP`, `CLICKHOUSE_VERSION_UNDEFINED`, `CLICKHOUSE_VALUE_UNSUPPORTED`, `CLICKHOUSE_NULL_VIOLATION`, `CLICKHOUSE_SCHEMA_DRIFT`, `CLICKHOUSE_TABLE_NOT_ALLOWED`, `CLICKHOUSE_MUTATION_NOT_APPLIED`, `CLICKHOUSE_COLUMN_MISSING`, `CLICKHOUSE_ROW_NOT_FOUND`.\n- Both: `CLICKHOUSE_TABLE_NOT_FOUND` at Open; `CLICKHOUSE_CONFIG_INVALID` (in the source, for a `Nullable` or unknown ordering or key column) (#275, #276, #277).\n\n## Fixes\n\n- **The source cursor is stored in UTC for `DateTime` and `DateTime64` ordering and key columns (#285).** In the hour clocks go back, local wall-clock text names two instants; a cursor in that hour went back an hour on every poll and the source re-read the hour without end.\n- v0.1.0 re-read `DateTime64` rows with sub-second values without end (it compared without the fraction). v0.2.0 compares exactly.\n- The source in v0.1.1 could not open on any ClickHouse server (`LIMIT ?` syntax error, `code: 62`). Fixed (#275).\n- A Teardown race (#275).\n- The source cursor is now `(orderingColumn, key columns, row hash)`, so rows that tie on the ordering value, or are identical in every column, are no longer skipped across batches or restarts (#277).\n- Values are converted to the column type exactly, or the record is refused; no silent coercion or truncation (#276).\n\n## Security\n\nconduit-commons v0.6.0 to v0.12.1 (#275) fixes these advisories, all of which affect v0.1.1:\n\n- GHSA-2cr9-8q6v-733r: Avro decoding of nested unions can drop map keys or values without an error.\n- GHSA-hx9g-59x7-9h4x: Avro encoding can use another schema's encoder for named types.\n- GHSA-94xc-rjcp-83cr: a hostile schema can be decoded in place of another (serde cache keyed on a 64-bit fingerprint).\n- GHSA-fhm8-v27h-q65j: Avro `Serde.Marshal` modifies its input.\n\nBuilt with Go 1.26.12 and `golang.org/x/net` v0.64.0, which fix GO-2026-7049, GO-2026-7051 and GO-2026-7052 in `net/http` (reachable through clickhouse-go's HTTP transport).\n\n## Position compatibility\n\n- Version 1 positions (v0.1.0) are read and resumed with the ordering value inclusive: rows that tie with the last value are read again (at-least-once), not skipped.\n- On a `Date`, `DateTime` or `DateTime64` ordering column, v0.1.0 stored an RFC 3339 time; it is converted to the same instant in UTC, at the column's precision, so the resume starts at the same instant.\n- If converting a version 1 position fails on the server or the connection, Open fails with `CLICKHOUSE_POSITION_CONVERSION_FAILED`: retry; the position is unchanged. Do not reset it: with `snapshot: false` a reset skips rows.\n- A version 1 number above 2^53 has been through a float64 and is refused with `CLICKHOUSE_POSITION_UNSUPPORTED`; reset the position.\n- v0.1.1's source could not open, so it wrote no positions.\n- `make test-upgrade` checks the upgrade from v0.1.0 with positions v0.1.0 itself wrote: `UInt64`, `DateTime` (UTC and Europe/Berlin) and `Date` ordering columns mid-snapshot and during change capture; `DateTime64(3)` mid-snapshot only, because v0.1.0 never reaches change capture on a `DateTime64` column with sub-second values.\n- A v0.1.0 position in the hour clocks go back resumes at its own instant (`TestFromLegacy_DSTFallBackHour`).\n- Downgrade is not supported. v0.1.0 with `snapshot: false` skips rows on a version 2 position; reset the position and use `snapshot: true` to go back.\n\n## Upgrade steps\n\n1. Source: add `ordering.guarantee: insert-monotonic` if your table meets it. If it does not, do not upgrade the source.\n2. Destination: set `write.mode`. Use `mutation` to keep applying updates and deletes on `MergeTree`, or `versioned` with `version.column` and `version.from` on `ReplacingMergeTree`.\n3. Remove any parameter the connector does not document; it is now refused.\n4. Make sure the destination table is a `MergeTree` or `Log` family table.\n\n## Other\n\n- SDK v0.12.0 to v0.18.1 (#275), clickhouse-go 2.46.0 to 2.52.0 (#273), goreleaser `--rm-dist` to `--clean` (#268).\n- Destination kill -9 chaos test against a real server (#278); acceptance suite v2 in three write modes (#279).\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T02:20:58Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-clickhouse/releases/tag/v0.2.0",
+        "assets": [
+          {
+            "name": "clickhouse_v0.2.0_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T02:23:11Z",
+            "updated_at": "2026-12-21T02:23:12Z",
+            "download_count": 0,
+            "size": 10513928
+          },
+          {
+            "name": "clickhouse_v0.2.0_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T02:23:11Z",
+            "updated_at": "2026-12-21T02:23:11Z",
+            "download_count": 0,
+            "size": 9505
+          },
+          {
+            "name": "clickhouse_v0.2.0_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T02:23:53Z",
+            "updated_at": "2026-12-21T02:23:55Z",
+            "download_count": 0,
+            "size": 9711918
+          },
+          {
+            "name": "clickhouse_v0.2.0_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T02:23:53Z",
+            "updated_at": "2026-12-21T02:23:54Z",
+            "download_count": 0,
+            "size": 9646
+          },
+          {
+            "name": "clickhouse_v0.2.0_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T02:21:47Z",
+            "updated_at": "2026-12-21T02:21:48Z",
+            "download_count": 0,
+            "size": 10272901
+          },
+          {
+            "name": "clickhouse_v0.2.0_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T02:21:47Z",
+            "updated_at": "2026-12-21T02:21:48Z",
+            "download_count": 0,
+            "size": 9493
+          },
+          {
+            "name": "clickhouse_v0.2.0_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T02:22:29Z",
+            "updated_at": "2026-12-21T02:22:30Z",
+            "download_count": 0,
+            "size": 9250753
+          },
+          {
+            "name": "clickhouse_v0.2.0_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/clickhouse_v0.2.0_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T02:22:29Z",
+            "updated_at": "2026-12-21T02:22:29Z",
+            "download_count": 0,
+            "size": 9599
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T02:24:40Z",
+            "updated_at": "2026-12-21T02:24:41Z",
+            "download_count": 0,
+            "size": 9927518
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:24:39Z",
+            "updated_at": "2026-12-21T02:24:41Z",
+            "download_count": 0,
+            "size": 10674531
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T02:24:39Z",
+            "updated_at": "2026-12-21T02:24:41Z",
+            "download_count": 0,
+            "size": 9447946
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T02:24:41Z",
+            "updated_at": "2026-12-21T02:24:43Z",
+            "download_count": 0,
+            "size": 9974259
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:24:40Z",
+            "updated_at": "2026-12-21T02:24:41Z",
+            "download_count": 0,
+            "size": 10412068
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T02:24:41Z",
+            "updated_at": "2026-12-21T02:24:43Z",
+            "download_count": 0,
+            "size": 9544665
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T02:24:41Z",
+            "updated_at": "2026-12-21T02:24:42Z",
+            "download_count": 0,
+            "size": 10398808
+          },
+          {
+            "name": "conduit-connector-clickhouse_0.2.0_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-clickhouse/releases/download/v0.2.0/conduit-connector-clickhouse_0.2.0_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:24:41Z",
+            "updated_at": "2026-12-21T02:24:43Z",
+            "download_count": 0,
+            "size": 10711189
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.1.1",
         "name": "v0.1.1",
         "body": "## What's Changed\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.17.0 to 1.22.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/91\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.13.0 to 2.13.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/90\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.13.1 to 2.13.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/92\n* go.mod: bump github.com/google/uuid from 1.3.0 to 1.3.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/93\n* .github: Bump golangci/golangci-lint-action from 3.6.0 to 3.7.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/89\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.13.2 to 2.13.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/94\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.13.3 to 2.13.4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/95\n* .github: Bump actions/checkout from 3 to 4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/96\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.13.4 to 2.14.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/98\n* .github: Bump goreleaser/goreleaser-action from 4 to 5 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/97\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.14.0 to 2.14.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/99\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.14.1 to 2.14.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/100\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.14.2 to 2.14.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/101\n* go.mod: bump github.com/google/uuid from 1.3.1 to 1.4.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/102\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.14.3 to 2.15.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/103\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.22.0 to 1.23.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/104\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.23.0 to 1.24.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/105\n* upgrade to go 1.21.0 by @AdamHaffar in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/106\n* go.mod: bump github.com/conduitio/conduit-connector-sdk from 0.7.2 to 0.8.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/107\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.15.0 to 2.16.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/108\n* .github: Bump actions/setup-go from 4 to 5 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/109\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.24.0 to 1.25.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/110\n* go.mod: bump github.com/google/uuid from 1.4.0 to 1.5.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/111\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.16.0 to 2.17.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/112\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.17.0 to 2.17.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/113\n* go.mod: bump github.com/google/uuid from 1.5.0 to 1.6.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/114\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.17.1 to 2.18.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/115\n* .github: Bump golangci/golangci-lint-action from 3.7.0 to 3.7.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/116\n* .github: Bump golangci/golangci-lint-action from 3 to 4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/117\n* go.mod: bump github.com/golangci/golangci-lint from 1.56.1 to 1.56.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/118\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.18.0 to 2.19.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/119\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.19.0 to 2.20.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/120\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.20.0 to 2.21.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/121\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.21.1 to 2.22.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/122\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.22.0 to 2.22.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/123\n* go.mod: bump github.com/golangci/golangci-lint from 1.56.2 to 1.57.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/124\n* go.mod: bump github.com/golangci/golangci-lint from 1.57.0 to 1.57.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/125\n* .github: Bump dependabot/fetch-metadata from 1.6.0 to 2.0.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/126\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.22.2 to 2.22.4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/127\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.22.4 to 2.23.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/128\n* go.mod: bump github.com/golangci/golangci-lint from 1.57.1 to 1.57.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/129\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.25.0 to 1.26.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/130\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.26.0 to 1.27.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/131\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.23.0 to 2.23.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/132\n* go.mod: bump github.com/jmoiron/sqlx from 1.3.5 to 1.4.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/134\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.27.0 to 1.27.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/133\n* .github: Bump dependabot/fetch-metadata from 2.0.0 to 2.1.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/135\n* .github: Bump golangci/golangci-lint-action from 4 to 5 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/136\n* go.mod: bump github.com/conduitio/conduit-connector-sdk from 0.8.0 to 0.9.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/137\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.23.1 to 2.23.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/138\n* go.mod: Bump github.com/golangci/golangci-lint from 1.57.2 to 1.58.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/139\n* .github: Bump golangci/golangci-lint-action from 5 to 6 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/140\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.23.2 to 2.24.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/141\n* go.mod: Bump github.com/golangci/golangci-lint from 1.58.0 to 1.58.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/142\n* go.mod: Bump github.com/golangci/golangci-lint from 1.58.1 to 1.58.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/143\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.27.1 to 1.27.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/144\n* go.mod: Bump github.com/golangci/golangci-lint from 1.58.2 to 1.59.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/145\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.27.2 to 1.27.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/146\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.24.0 to 2.25.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/147\n* go.mod: Bump github.com/golangci/golangci-lint from 1.59.0 to 1.59.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/149\n* .github: Bump goreleaser/goreleaser-action from 5 to 6 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/148\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.25.0 to 2.26.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/150\n* .github: Bump dependabot/fetch-metadata from 2.1.0 to 2.2.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/151\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.27.3 to 1.28.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/152\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.26.0 to 2.27.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/153\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.28.0 to 1.28.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/154\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.27.0 to 2.27.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/155\n* go.mod: Bump github.com/golangci/golangci-lint from 1.59.1 to 1.60.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/157\n* go.mod: Bump github.com/golangci/golangci-lint from 1.60.1 to 1.60.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/158\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.27.1 to 2.27.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/159\n* go.mod: Bump github.com/golangci/golangci-lint from 1.60.2 to 1.60.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/160\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.27.2 to 2.28.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/161\n* go.mod: Bump github.com/conduitio/conduit-connector-sdk from 0.9.1 to 0.10.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/156\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.28.0 to 2.28.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/162\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.28.1 to 2.28.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/163\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.28.1 to 1.29.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/164\n* go.mod: Bump github.com/golangci/golangci-lint from 1.60.3 to 1.61.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/165\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.28.2 to 2.28.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/166\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.29.0 to 1.29.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/167\n* go.mod: Bump github.com/conduitio/conduit-connector-sdk from 0.10.0 to 0.10.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/168\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.29.1 to 1.30.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/170\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.28.3 to 2.29.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/169\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.30.0 to 1.30.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/173\n* go.mod: Bump github.com/conduitio/conduit-connector-sdk from 0.10.1 to 0.11.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/172\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.29.0 to 2.30.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/174\n* go.mod: Bump go.uber.org/mock from 0.4.0 to 0.5.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/175\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.30.1 to 1.31.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/176\n* go.mod: Bump github.com/conduitio/conduit-connector-sdk from 0.11.0 to 0.11.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/177\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.31.0 to 1.32.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/178\n* go.mod: Bump github.com/golangci/golangci-lint from 1.61.0 to 1.62.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/180\n* go.mod: Bump github.com/conduitio/conduit-connector-sdk from 0.11.1 to 0.12.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/181\n* go.mod: Bump github.com/golangci/golangci-lint from 1.62.0 to 1.62.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/183\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.32.0 to 1.33.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/184\n* go.mod: Bump github.com/huandu/go-sqlbuilder from 1.33.0 to 1.33.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/185\n* go.mod: Bump github.com/golangci/golangci-lint from 1.62.2 to 1.63.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/186\n* go.mod: Bump github.com/golangci/golangci-lint from 1.63.1 to 1.63.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/187\n* go.mod: Bump github.com/golangci/golangci-lint from 1.63.3 to 1.63.4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/188\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.30.0 to 2.30.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/189\n* .github: Bump dependabot/fetch-metadata from 2.2.0 to 2.3.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/190\n* go.mod: Bump github.com/ClickHouse/clickhouse-go/v2 from 2.30.1 to 2.30.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/191\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.30.2 to 2.30.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/193\n* go.mod: bump github.com/conduitio/conduit-commons from 0.5.0 to 0.5.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/194\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.30.3 to 2.31.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/196\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.33.1 to 1.34.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/198\n* go.mod: bump github.com/golangci/golangci-lint from 1.63.4 to 1.64.6 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/205\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.31.0 to 2.33.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/206\n* Add project automation workflow by @simonl2002 in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/207\n* go.mod: bump github.com/golangci/golangci-lint from 1.64.6 to 1.64.7 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/208\n* go.mod: bump github.com/golangci/golangci-lint from 1.64.7 to 1.64.8 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/209\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.33.0 to 2.33.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/210\n* go.mod: bump github.com/conduitio/conduit-commons from 0.5.1 to 0.5.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/211\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.34.0 to 1.35.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/213\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.33.1 to 2.34.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/215\n* .github: Bump golangci/golangci-lint-action from 6 to 7 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/214\n* go.mod: bump go.uber.org/mock from 0.5.0 to 0.5.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/216\n* go.mod: bump go.uber.org/mock from 0.5.1 to 0.5.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/217\n* .github: Bump golangci/golangci-lint-action from 7 to 8 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/218\n* .github: Bump dependabot/fetch-metadata from 2.3.0 to 2.4.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/219\n* go.mod: bump github.com/conduitio/conduit-commons from 0.5.2 to 0.5.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/220\n* go.mod: bump github.com/conduitio/conduit-commons from 0.5.3 to 0.5.4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/221\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.34.0 to 2.35.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/223\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.35.0 to 2.36.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/224\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.35.0 to 1.35.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/226\n* go.mod: bump github.com/conduitio/conduit-commons from 0.5.4 to 0.6.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/227\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.36.0 to 2.37.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/229\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.37.0 to 2.37.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/230\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.37.1 to 2.37.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/231\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.37.2 to 2.38.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/232\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.38.0 to 2.39.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/233\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.35.1 to 1.36.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/234\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.39.0 to 2.40.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/235\n* go.mod: bump go.uber.org/mock from 0.5.2 to 0.6.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/237\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.36.0 to 1.36.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/238\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.40.1 to 2.40.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/240\n* go.mod: bump github.com/huandu/go-sqlbuilder from 1.36.1 to 1.37.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/241\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.40.3 to 2.42.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/247\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.42.0 to 2.43.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/251\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.43.0 to 2.44.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/255\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.44.0 to 2.45.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/258\n* go.mod: bump github.com/ClickHouse/clickhouse-go/v2 from 2.45.0 to 2.46.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/259\n* ci: test main on a weekly schedule and on demand by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/266\n* ci: add signed registry publish workflow by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/267\n\n## New Contributors\n* @AdamHaffar made their first contribution in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/106\n* @simonl2002 made their first contribution in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/207\n* @devarismeroxa made their first contribution in https://github.com/conduitio-labs/conduit-connector-clickhouse/pull/266\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-clickhouse/compare/v0.1.0...v0.1.1",
@@ -123,7 +311,7 @@
             "size": 9792
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.1.0",
@@ -30002,6 +30190,106 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.1.2",
+        "name": "v0.1.2",
+        "body": "## Changelog\n* 4df81cccb4d470d5d46e81946d73ea1dfa0543a3: chore: add Apache-2.0 LICENSE file (#25) (@devarismeroxa)\n* d7c5a7a1103de23a1b0f9f4a7e4e8148189f4c47: ci: test main on a weekly schedule and on demand (#26) (@devarismeroxa)\n* 84aecab006b36baf4b83b35661a1cc364c39ac94: docs(release): notes for v0.1.2 (#28) (@devarismeroxa)\n* bdea9216a85615cef6d38e8b8f7187d4a49093a7: fix(deps): bump conduit-commons to v0.14.0 for the October Avro advisories, release v0.1.2 (#27) (@devarismeroxa)\n\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T02:14:44Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-box/releases/tag/v0.1.2",
+        "assets": [
+          {
+            "name": "conduit-connector-box_0.1.2_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T02:14:42Z",
+            "updated_at": "2026-12-21T02:14:43Z",
+            "download_count": 1,
+            "size": 7535554
+          },
+          {
+            "name": "conduit-connector-box_0.1.2_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:14:42Z",
+            "updated_at": "2026-12-21T02:14:43Z",
+            "download_count": 1,
+            "size": 8126138
+          },
+          {
+            "name": "conduit-connector-box_0.1.2_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T02:14:41Z",
+            "updated_at": "2026-12-21T02:14:43Z",
+            "download_count": 1,
+            "size": 7181272
+          },
+          {
+            "name": "conduit-connector-box_0.1.2_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T02:14:41Z",
+            "updated_at": "2026-12-21T02:14:42Z",
+            "download_count": 1,
+            "size": 7522035
+          },
+          {
+            "name": "conduit-connector-box_0.1.2_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:14:40Z",
+            "updated_at": "2026-12-21T02:14:41Z",
+            "download_count": 1,
+            "size": 7931486
+          },
+          {
+            "name": "conduit-connector-box_0.1.2_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T02:14:40Z",
+            "updated_at": "2026-12-21T02:14:41Z",
+            "download_count": 1,
+            "size": 7276817
+          },
+          {
+            "name": "conduit-connector-box_0.1.2_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T02:14:40Z",
+            "updated_at": "2026-12-21T02:14:41Z",
+            "download_count": 1,
+            "size": 7853672
+          },
+          {
+            "name": "conduit-connector-box_0.1.2_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-box/releases/download/v0.1.2/conduit-connector-box_0.1.2_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:14:40Z",
+            "updated_at": "2026-12-21T02:14:41Z",
+            "download_count": 1,
+            "size": 8165379
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.1.1",
         "name": "v0.1.1",
         "body": "## Changelog\n* 675459bca319082168b980686daa660e102c4bca: fix: Markdown build (#15) (@raulb)\n\n",
@@ -30099,7 +30387,7 @@
             "size": 7158019
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.1.0",
@@ -30960,6 +31248,106 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.1.2",
+        "name": "v0.1.2",
+        "body": "## Changelog\n* 43c13c3e20f840f1868169201abd8899115d3ac4: chore: add Apache-2.0 LICENSE file (#27) (@devarismeroxa)\n* 6f24be965c0a8662a85457240b432fde92cccedd: ci: test main on a weekly schedule and on demand (#28) (@devarismeroxa)\n* 387c59ad29dcf63e92d67e4e956c669fcecf7932: fix(deps): bump conduit-commons to v0.14.0 for the October Avro advisories, release v0.1.2 (#29) (@devarismeroxa)\n* e416917fcaa1f6274d5bba442100892fc4e5a36a: fix(destination): encode the upload argument with encoding/json (#30) (@devarismeroxa)\n\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T02:25:32Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-dropbox/releases/tag/v0.1.2",
+        "assets": [
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T02:25:29Z",
+            "updated_at": "2026-12-21T02:25:30Z",
+            "download_count": 0,
+            "size": 7674717
+          },
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:25:29Z",
+            "updated_at": "2026-12-21T02:25:31Z",
+            "download_count": 0,
+            "size": 8276172
+          },
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T02:25:30Z",
+            "updated_at": "2026-12-21T02:25:31Z",
+            "download_count": 0,
+            "size": 7316662
+          },
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T02:25:28Z",
+            "updated_at": "2026-12-21T02:25:29Z",
+            "download_count": 0,
+            "size": 7658830
+          },
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:25:29Z",
+            "updated_at": "2026-12-21T02:25:30Z",
+            "download_count": 0,
+            "size": 8081771
+          },
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T02:25:28Z",
+            "updated_at": "2026-12-21T02:25:29Z",
+            "download_count": 0,
+            "size": 7409711
+          },
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T02:25:28Z",
+            "updated_at": "2026-12-21T02:25:29Z",
+            "download_count": 0,
+            "size": 7997945
+          },
+          {
+            "name": "conduit-connector-dropbox_0.1.2_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dropbox/releases/download/v0.1.2/conduit-connector-dropbox_0.1.2_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:25:28Z",
+            "updated_at": "2026-12-21T02:25:29Z",
+            "download_count": 0,
+            "size": 8309839
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.1.1",
         "name": "v0.1.1",
         "body": "## Changelog\n* 6189e54e1e18c43cfc8fa502b174614100077c02: Update README.md (#14) (@hariso)\n* 63773a8c74ba00a758d3bcc65f7c6fa44af4f444: Update version to v0.1.1 (#17) (@hariso)\n\n",
@@ -31057,7 +31445,7 @@
             "size": 7307180
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.1.0",
