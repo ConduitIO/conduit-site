@@ -1,0 +1,282 @@
+---
+slug: '2026-12-21-connector-releases'
+title: 'Connector releases: December 18 to December 21, 2026'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, s3, elasticsearch, neo4j, activemq, kinesis, materialize, pulsar, rabbitmq, sqs]
+---
+
+Postgres v0.28.0, S3 v0.18.0, Elasticsearch v0.8.0, Neo4j v0.1.2, ActiveMQ Artemis v0.1.3, Kinesis v0.2.2,
+Materialize v0.3.2, Pulsar v0.1.2, RabbitMQ v0.4.2 and SQS v0.3.2 are out. Several of them stop a pipeline that the
+previous release ran, on purpose: S3 listing mode needs `cdc.allowLossyListing: true`, S3 bytearray and Security Lake
+destinations refuse a before image, the Elasticsearch destination needs the `read` and `maintenance` privileges to
+delete, the Postgres destination refuses a decimal for a column that does not store a number and a drift marker a
+processor added data to, and a Neo4j pipeline with large integer ordering values must re-snapshot. All six labs
+connectors move to a `conduit-commons` version that fixes four Avro advisories, and RabbitMQ also fixes TLS
+certificate verification being switched off in some builds.
+
+<!--truncate-->
+
+### Postgres v0.28.0
+
+[v0.28.0](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.0) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**Breaking or behaviour changes.** A minor release because a pipeline that ran on v0.27.0 can stop on v0.28.0. Positions,
+records and configuration do not change.
+- **`postgres.destination.numeric_column_type`: a decimal is bound by its column's type.** Up to v0.27.0 a decimal
+  (`*big.Rat`) was sent as text and Postgres converted it for any column whose text input accepts it: `1` in a
+  `boolean` column became `true`, `20261012` in a `date` became a date, `5/2` in a `bytea` became the bytes of `2.5`,
+  `1/3` in `money` became `$0.33`, `16777217` in a `real` became `1.6777216e+07`. From v0.28.0 a decimal is accepted by
+  `numeric`, the integer types (whole values only), `real` and `double precision` (only a value the float holds
+  unchanged: 0.1 and 2.5 pass, 1/3 does not), `text`, `varchar` and `char` (an exact decimal text only), `oid`, and a
+  domain over one of these. Every other type is refused with `postgres.destination.numeric_column_type`, which names
+  the column and its type, never the value: `boolean`, `date`, `time`, `timestamp`, `timestamptz`, `interval`, `bytea`,
+  `money`, `json`, `jsonb`, `xml`, `bit`, `inet`, enums, and domains over those. A fraction into an integer column, or
+  a decimal a float or text column cannot hold unchanged, is refused with `postgres.destination.value_not_representable`.
+  The batch is not written or acknowledged: the pipeline stops, or with a DLQ that tolerates nacks every record of the
+  batch (up to `sdk.batch.size`, default 1000) goes to the DLQ.
+- **Which pipelines stop:** any pipeline that writes a decimal into one of those column types. The source emits a finite
+  `numeric(p,s)` as a decimal whatever the encoding; an unconstrained `numeric` is a decimal only with
+  `logrepl.withAvroSchema: false` (with the default it is a string). Change the column to `numeric`, an integer, `real`,
+  `double precision`, `text`, `varchar`, `char` or `oid`, or convert the field with a processor. Rows already written
+  wrongly are not found or repaired; re-sync them from the source.
+- **`postgres.destination.drift_marker_modified`:** the source emits a keyless, payload-less marker when a table's
+  schema drifts, and the destination skips it once its position proves the source wrote it. If a processor added a key
+  or payload to the marker (a blanket tenant-stamping processor, say), v0.27.0 skipped and acknowledged it, which
+  dropped what the processor produced. It now stops the pipeline with `postgres.destination.drift_marker_modified`,
+  naming the table and the added fields, at the pipeline's next schema drift. Add
+  `condition: '{{ ne (index .Metadata "postgres.schema.drift") "true" }}'` to the processor. An unmodified marker, one
+  with metadata added, and one whose operation alone changed are still skipped and acknowledged.
+- The reason text of `postgres.source.key_change_unsupported` names the real rule and the column's type (`inet`,
+  `jsonb`, or `with OID n`) instead of "(a float or an array)". The code and the behaviour are unchanged; an alert that
+  matches the old text must match the code.
+
+**What changed**
+- With `default_query_exec_mode` `exec` or `simple_protocol` the destination reads the column types from the catalog
+  (once per schema version, with the schema guard), so a decimal that fits its column still works in those modes.
+- The registry binary reports its version (`v0.28.0`) instead of `(devel)`: the registry build now passes the version
+  ldflag that `.goreleaser.yml` already passed.
+
+**Upgrade steps**
+- Compare each decimal field's type with the destination column's type, and fix the column or add a processor before
+  upgrading. The error names the column and its type, so a stopped pipeline tells you which.
+- Add the drift-marker condition to any processor that adds a key or payload to every record.
+- Rollback to v0.27.0 needs no migration, but it writes the refused records with the old silent conversion again.
+- Read the [full release notes](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.28.0/docs/releases/v0.28.0.md).
+  Not fixed here: 1/3 into an unconstrained `numeric` is still truncated to 1001 digits
+  ([#544](https://github.com/ConduitIO/conduit-connector-postgres/issues/544)).
+
+### S3 v0.18.0
+
+[v0.18.0](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.18.0) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**Breaking or behaviour changes.** Two, both refusals at start or at the first affected record.
+- **A listing-mode source refuses to open unless you accept the loss (`s3.source.listing_lossy`).** Change capture by
+  listing the bucket misses some events without an error: an object that becomes visible later than `lookbackPeriod`
+  after its `LastModified` (replica lag, a slow PUT, a restore that keeps the timestamp); an identical re-put within the
+  same second; in a versioned bucket, versions written and superseded within one poll; and an undelete or a permanent
+  delete of the latest version. Every source runs change capture after its snapshot, so every source that is not in
+  `mode: notifications` now fails at `Open`, before any request to the store, until you set `mode: notifications` or
+  `cdc.allowLossyListing: true`. With the opt-in, every start logs one error-level line with
+  `"code":"s3.source.listing_lossy"`: route that code in alerting rather than lowering the log level. An existing
+  listing pipeline cannot switch to notifications in place (`s3.source.mode_switch_requires_reset`): reset its position,
+  and objects already delivered are delivered again. Do not set `lookbackPeriod: 0`.
+- **The destination stores a before image or refuses (`s3.destination.before_image_unrepresentable`).** Up to v0.17.0
+  every format wrote only `Payload.After`; the old row of an update or delete (`Payload.Before`, for example from a
+  Postgres source with `REPLICA IDENTITY FULL`) was dropped without an error. Now `json` writes a `Before` key and
+  `parquet` a `before` column (typed Parquet types it like `payload`). A `bytearray` or `security-lake` destination
+  refuses a record that carries a before image unless `format.allowBeforeImageLoss: true`, which logs an error-level
+  line at every `Open`. The records before the refused one in the batch are written; it and the rest are delivered
+  again. Consumers may see the extra `Before` key or `before` column; readers that match columns by name may need
+  schema merging turned on (Spark `mergeSchema`, DuckDB `union_by_name`; not tested). AWS Glue was not tested.
+
+**Upgrade steps**
+- For every S3 source choose `mode: notifications` (needs an SQS queue fed by the bucket's events) or
+  `cdc.allowLossyListing: true`.
+- For `bytearray` and Security Lake destinations that can receive a before image: move to `json` or `parquet`, remove
+  `Payload.Before` with a processor, or set `format.allowBeforeImageLoss: true`.
+- Rollback: remove `cdc.allowLossyListing` and `format.allowBeforeImageLoss` first, because v0.17.0 refuses unknown
+  parameters. No position or state format changed. Read the
+  [full release notes](https://github.com/ConduitIO/conduit-connector-s3/blob/v0.18.0/docs/releases/v0.18.0.md).
+
+### Elasticsearch v0.8.0
+
+[v0.8.0](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.8.0) ·
+[Connector page](/docs/using/connectors/list/elasticsearch)
+
+**Breaking or behaviour changes.** The destination now needs the **`read` and `maintenance` (or `manage`) index
+privileges** to delete a document, on every concrete index it writes to and, when `index` names an alias, on the alias
+as well (for an alias that rolls over, on the index pattern behind it).
+- **Why:** a delete that Elasticsearch answers with 404 used to be acknowledged. For a document written with a routing
+  value the connector does not send (by another writer, or through a routed alias) the delete goes to one shard,
+  answers 404 `not_found`, and the document stays: a bulk delete of 6 ids on a 5-shard index returned `errors:false`
+  and left 4 documents. Now the destination refreshes the index and searches all shards for the ids of the deletes that
+  answered 404, in the concrete index and in the name the record was written to.
+- **`elasticsearch.destination.delete_routing_mismatch`:** a document is still there. The write stops at its record
+  (the records before it are acknowledged), naming the index and the id. Delete the document with its routing
+  (`DELETE /<index>/_doc/<id>?routing=<value>`) or reindex without custom routing, then restart.
+- **`elasticsearch.destination.delete_verification_failed`:** the refresh or search failed, was refused (a 403 names
+  the privileges), or did not return everything it matched. The delete is retried, not acknowledged. A role with only
+  `write` and `create_index` that deletes a document that does not exist now stops with this code.
+- Deleting a document that does not exist, or in an index that does not exist, is still a success. The connector still
+  sends no routing of its own. Limits: one verification search carries 1000 ids and reads at most 10000 hits.
+
+**What changed**
+- Tool bumps (`tools/go.mod`) only. The module's dependencies are unchanged since v0.7.0.
+
+**Upgrade steps**
+- Grant `read` and `maintenance` on the indices (and the alias) of every destination that deletes, before upgrading.
+- Rollback to v0.7.0 needs no migration; it acknowledges the 404 again, silently.
+
+### Neo4j v0.1.2
+
+[v0.1.2](https://github.com/conduitio-labs/conduit-connector-neo4j/releases/tag/v0.1.2)
+
+**Data-loss fix: an integer ordering value above 2^53 resumed rounded.** The source stored its position as JSON and
+read it back into an `any`, which made every number a `float64`. An integer ordering value above 2^53 (snowflake ids,
+nanosecond timestamps) was rounded, and a resumed snapshot queried the rounded value: the rows in between were skipped
+when it rounded up, and rows already delivered were repeated when it rounded down. Against Neo4j 5.4, resuming after
+the row 9007199254740995 skipped the row 9007199254740996. The same applied to the snapshot's upper bound. Nothing was
+logged. From v0.1.2 the position is read back exactly and carries a `version` field.
+
+**Breaking or behaviour changes**
+- **`neo4j.source.position_precision_lost`: pipelines on an integer ordering property of 2^53 or more must
+  re-snapshot.** v0.1.1 and earlier wrote the rounded snapshot bound back into every following position as a plain
+  integer literal, so a position without a `version` that holds an integer of magnitude 2^53 or more in
+  `lastProcessedValue` or `maxElement` cannot be trusted. `Open` fails with the code, naming the field, not the value.
+  Reset the pipeline's position and take the snapshot again: that delivers the rows an earlier resume skipped, and
+  rows already delivered arrive again. Pipelines on smaller integers, floats or strings, and pipelines with no saved
+  position, are unaffected.
+- **How to reset.** A YAML pipeline: give the source connector a new `id`, then start Conduit once with
+  `--pipelines.allow-position-reset <pipeline-id>` (without it Conduit refuses the change with
+  `provisioning.position_reset_refused`). An API pipeline: stop the pipeline, `DELETE /v1/connectors/{id}`,
+  `POST /v1/connectors` again with the settings from where you defined them (a GET returns every setting as `***`), and
+  start it.
+- **`neo4j.source.position_version_unsupported`:** a position with a version newer than the connector reads, or a
+  negative one, is refused.
+- Rolling back to v0.1.1 and upgrading again hits `position_precision_lost` again. v0.1.1 reads large integers lossily.
+- conduit-commons v0.14.0 behaviour changes: with `sdk.schema.extract.key.enabled: false`, a key property whose
+  integer is outside ±(2^53−1) now stops the pipeline instead of being rounded; empty Avro arrays decode to an empty
+  list instead of nil; configuration type errors no longer repeat the offending value.
+
+**What changed**
+- `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.83.2 (`govulncheck` reports no reachable finding).
+- Read the [full release notes](https://github.com/conduitio-labs/conduit-connector-neo4j/blob/v0.1.2/docs/releases/v0.1.2.md).
+
+### ActiveMQ Artemis v0.1.3
+
+[v0.1.3](https://github.com/conduitio-labs/conduit-connector-activemq-artemis/releases/tag/v0.1.3) ·
+[Connector page](/docs/using/connectors/list/activemq)
+
+**What changed**
+- `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.83.2.
+- The TLS STOMP connection now honours the context for the connect and the handshake (it used `tls.Dial`); the
+  `tls.Config` is unchanged, and there was no connect timeout before and none is lost.
+- The connector is described as ActiveMQ Artemis, not Classic.
+
+**Breaking or behaviour changes.** No configuration change. From conduit-commons: Avro data that is truncated or has
+trailing bytes is rejected, a value that matches more than one Avro union branch or a decimal the schema cannot
+represent fails to encode instead of being guessed or rounded, and with schema extraction off an integer outside
+±(2^53−1) in a structured key or payload stops the pipeline instead of being rounded. Empty Avro arrays decode to an
+empty list instead of nil, and configuration type errors no longer repeat the value.
+
+### Kinesis v0.2.2
+
+[v0.2.2](https://github.com/conduitio-labs/conduit-connector-kinesis/releases/tag/v0.2.2) ·
+[Connector page](/docs/using/connectors/list/kinesis)
+
+**What changed**
+- `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.85.0. The connector SDK goes from v0.14.1 to v0.18.2. The released spec still says
+  `sdk.batch.size: "0"`, so the source does not batch.
+- A prealloc in the client options; AWS SDK bumps.
+
+**Breaking or behaviour changes.** No configuration change. The same commons behaviour changes as for ActiveMQ
+Artemis above (they fail closed, apart from the empty-array and error-message changes).
+
+### Materialize v0.3.2
+
+[v0.3.2](https://github.com/conduitio-labs/conduit-connector-materialize/releases/tag/v0.3.2)
+
+**What changed**
+- `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.83.2. The connector SDK stays at v0.12.0. A destination only.
+- The release workflow is fixed (GoReleaser).
+
+**Breaking or behaviour changes.** No configuration change. Avro input with truncated or trailing bytes is rejected,
+and ambiguous union values and decimals that do not fit their scale fail to encode.
+
+### Pulsar v0.1.2
+
+[v0.1.2](https://github.com/conduitio-labs/conduit-connector-pulsar/releases/tag/v0.1.2) ·
+[Connector page](/docs/using/connectors/list/pulsar)
+
+**What changed**
+- `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.83.2. The connector SDK stays at v0.14.1.
+- **`github.com/hamba/avro/v2` v2.29.0 is still in this binary**, through `apache/pulsar-client-go` (its latest release,
+  v0.21.0, still pins it). `govulncheck` still reports GO-2026-5046, GO-2026-5047 and GO-2026-5048, which have no
+  upstream fix, so this release does not clear every Avro advisory in the Pulsar binary.
+
+**Breaking or behaviour changes.** No configuration change. The same commons behaviour changes as for ActiveMQ
+Artemis above.
+
+### RabbitMQ v0.4.2
+
+[v0.4.2](https://github.com/conduitio-labs/conduit-connector-rabbitmq/releases/tag/v0.4.2) ·
+[Connector page](/docs/using/connectors/list/rabbitmq)
+
+**Security: TLS certificate verification is no longer switched off in some builds.** With `tls.enabled: true`, the
+connector turned certificate verification off in any build whose version was `(devel)`, which is every build that does
+not stamp its version with `-X` (`go build`, `go install`). The registry and GoReleaser builds were not affected. From
+v0.4.2 the server certificate is always verified against the CA and the host of the URL, and there is no setting to skip
+it. A pipeline that relied on a server certificate that does not name the host must fix the certificate.
+
+**What changed**
+- `github.com/rabbitmq/amqp091-go` v1.10.0 to v1.14.0, which fixes eight advisories.
+- `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.83.2. The connector SDK stays at v0.14.1.
+
+**Breaking or behaviour changes.** The TLS change above, and the same commons behaviour changes as for ActiveMQ Artemis
+above.
+
+### SQS v0.3.2
+
+[v0.3.2](https://github.com/conduitio-labs/conduit-connector-sqs/releases/tag/v0.3.2) ·
+[Connector page](/docs/using/connectors/list/sqs)
+
+**What changed**
+- `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
+  `google.golang.org/grpc` v1.85.0. The connector SDK goes from v0.14.1 to v0.18.2. The binary compiles in
+  `spec/connector.yaml`, which says `sdk.batch.size: "0"`, so the source does not batch.
+
+**Breaking or behaviour changes.** No configuration change. The same commons behaviour changes as for ActiveMQ
+Artemis above.
+
+### `conduit-commons` advisories
+
+Advisories published on October 20, 2026 affect `conduit-commons` v0.6.0, which the previous releases of the six labs
+connectors were built with:
+- [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
+- [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
+- [GHSA-94xc-rjcp-83cr](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-94xc-rjcp-83cr): a hostile schema can be decoded in place of another.
+- [GHSA-fhm8-v27h-q65j](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-fhm8-v27h-q65j) (low): Avro `Serde.Marshal` modifies its input, so a shared value can be written as its union wrapper.
+
+The schema serde is linked through the SDK's schema support, which is on by default, so the vulnerable code was in these
+binaries. All four are fixed in `conduit-commons` v0.14.0, and the new schema path uses `github.com/iskorotkov/avro/v2`
+instead of the archived `github.com/hamba/avro/v2`. Affected releases and the release that fixes them:
+- ActiveMQ Artemis v0.1.2: v0.1.3.
+- Kinesis v0.2.1: v0.2.2.
+- Materialize v0.3.1: v0.3.2.
+- Neo4j v0.1.1: v0.1.2.
+- Pulsar v0.1.1: v0.1.2 (the Pulsar client still links hamba/avro; see above).
+- RabbitMQ v0.4.1: v0.4.2.
+- SQS v0.3.1: v0.3.2.
+
+Earlier releases of these connectors were not checked. Each fixed release is also built with Go 1.26.12, which fixes
+GO-2026-7051 and GO-2026-7052 in the standard library, and `golang.org/x/net` v0.64.0 with `google.golang.org/grpc`
+v1.83.2 or later, which clear the reachable findings `govulncheck` reported for the earlier dependency set.
