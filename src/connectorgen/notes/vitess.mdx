@@ -1,0 +1,14 @@
+:::note Install from the registry
+
+```shell
+conduit connectors install vitess
+```
+
+Vitess is in the connector registry as a community connector. `tabletType` defaults to
+`primary` from v0.2.0, whatever the parameter table below says for v0.2.0. Upgrading
+from v0.1.x? Read the [v0.2.0 release post](/changelog/2026-12-21-connector-releases-vitess-postgres-http)
+first: some configurations and saved positions that v0.1.x accepted are refused at
+open, and a position reset with `snapshot: false` loses the changes made while the
+pipeline was stopped.
+
+:::
