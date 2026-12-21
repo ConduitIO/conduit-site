@@ -9,11 +9,12 @@ tags: [conduit, connector, release, connector-release, vitess, postgres, http, s
 Vitess v0.2.0, Postgres v0.28.1 and HTTP v0.7.2 are out. Vitess v0.2.0 fixes four ways the source could lose or skip
 changes, and it refuses to open on some configurations and saved positions that v0.1.x accepted: a snapshot from an
 explicit `replica` or `rdonly` tablet type, a v0.1.x snapshot position, and a v0.1.x position that holds the GTID
-`current`. Recover a refused position by resetting it with the snapshot on: a reset with the snapshot off loses every
-change made while the pipeline was stopped. Vitess is now in the connector registry: `conduit connectors install vitess`.
-Postgres v0.28.1 and HTTP v0.7.2 take connector SDK v0.18.3, which fixes the payload schema for a record whose before
-and after images differ in shape. The default Postgres configuration was not affected. HTTP sources that return both
-images should check their data: some type changes were re-encoded with no error.
+`current`. Recover a refused position by resetting it with the snapshot on, which recovers inserts and updates made
+while the pipeline was stopped but not deletes; a reset with the snapshot off loses every change made in that window.
+Vitess is now in the connector registry: `conduit connectors install vitess`. Postgres v0.28.1 and HTTP v0.7.2 take
+connector SDK v0.18.3, which fixes the payload schema for a record whose before and after images differ in shape. The
+default Postgres configuration was not affected. Exposed Postgres sources and HTTP sources that return both images
+should check their data: some values in the before image were changed with no error.
 
 <!--truncate-->
 
@@ -66,10 +67,11 @@ the failing config path and a fix. The pipeline does not start until you act.
 
 **Resetting a position.** Stop the pipeline, delete and recreate the source connector so it has no saved position, and
 start the pipeline.
-- **With the snapshot on (the default), no change is skipped.** The source captures the executed GTID set, snapshots the
-  table and then starts change capture from that GTID set. Rows inserted or updated while the pipeline was stopped arrive
-  in the snapshot, and rows already at the destination arrive again. **Rows deleted upstream before the snapshot stay at
-  the destination**: no delete is delivered for them. The snapshot needs `tabletType: primary`.
+- **With the snapshot on (the default), inserts and updates made while the pipeline was stopped are recovered; deletes
+  made in that window are not delivered.** The source captures the executed GTID set, snapshots the table and then
+  starts change capture from that GTID set. Rows inserted or updated while the pipeline was stopped arrive in the
+  snapshot, and rows already at the destination arrive again. Rows deleted upstream before the snapshot stay at the
+  destination, because no delete is delivered for them. The snapshot needs `tabletType: primary`.
 - **With `snapshot: false`, every change made while the pipeline was stopped is lost.** A change-capture-only source
   with no saved position starts at the GTID set executed when it opens, so the inserts, updates and deletes made since
   the stop are never delivered.
@@ -142,18 +144,31 @@ not change.
 - **Who was exposed:** a source in logical replication mode with all of these:
   - `sdk.schema.extract.payload.enabled: true` (off by default in this connector);
   - `logrepl.withAvroSchema: false`;
-  - `REPLICA IDENTITY FULL`, and an update in which a column is NULL in one image and not in the other. Both directions
-    were exposed: NULL to a value, and a value to NULL in a column of any type other than text (`avro: unknown union type
-    long`). A text column set to NULL encoded correctly.
+  - `REPLICA IDENTITY FULL`, and an update in which a column's record value has a different Go type in the two images.
+
+  In this mode a column's record value follows the value, not only the column type. `text`, `varchar`, `char`, `uuid`,
+  `json`, `jsonb` and `xml` are strings. A finite `timestamp`, `timestamptz` or `date` in years 0 to 9999 is a
+  timestamp; `infinity`, `-infinity` and other years are text. A finite `numeric` is a decimal; `NaN`, `Infinity` and
+  `-Infinity` are text. NULL has no type.
 
   In the default mode the connector attaches its own table-wide schema, so the SDK's inference never ran. The Debezium
   mode refuses `sdk.schema.extract.payload.enabled: true` with `debezium.config_invalid`, so it was never exposed.
-- **What went wrong:** the SDK built the payload schema from the `After` image alone, so encoding `Before` failed and the
-  read failed (`avro: *avro.null is unsupported for Avro int`, `avro: unknown union type long`). The pipeline stopped
-  again on every restart. For this connector it was always a failed read, never a silent change: every column is in both
-  images, with the same type.
+- **What went wrong:** the SDK built the payload schema from the `After` image alone and encoded `Before` with it.
+  - **Data changed silently, with no read failure.** A finite `timestamp`, `timestamptz` or `date` updated to
+    `infinity`, `-infinity` or a year outside 0 to 9999: the old value in `Before` arrived as RFC 3339 text instead of a
+    timestamp. A finite `numeric` updated to `NaN`, `Infinity` or `-Infinity`: the old value in `Before` arrived as
+    rational text such as `"3/2"` instead of a decimal.
+  - **Who must check their data:** exposed sources with such columns. Look for update records whose `After` holds one
+    of those values: the same field in `Before` is text. Parse it back as a timestamp or a fraction, or re-sync the row.
+  - **Reads failed.** A column whose record value is not a string (an integer, float, boolean, `bytea`, array,
+    in-range timestamp or finite `numeric`) set from a value to NULL failed the read (`avro: unknown union type long`);
+    for a finite `numeric` the encoder panicked instead. NULL set to a value failed for every type except a finite
+    `numeric` (`avro: *avro.null is unsupported for Avro int`), and so did the reverse of the silent cases, such as
+    `infinity` back to a finite timestamp. The pipeline stopped again on every restart. A string column set to NULL
+    encoded correctly.
 - **What changes for a consumer of an exposed source:** an update that changed shape registers a new payload schema
-  version, in which a field that is NULL in one image is `["null", T]` with default null. Updates whose images have the
+  version, in which a field that is NULL in one image is `["null", T]` with default null, and a field whose type differs
+  is a union of both types. Updates whose images have the
   same shape produce the schema they always did. A pair the SDK cannot merge stops the source with
   `sdk.schema.before_after_unmergeable` and the field path.
 
@@ -174,9 +189,13 @@ not change.
 
 **Breaking or behaviour changes.** For a source whose response script returns a record with structured data in both
 `Before` and `After`, whatever the operation. Up to v0.7.1 the SDK built the payload schema from `After` alone:
-- **Data changed silently, with no read failure:** a field only in `Before` was dropped, and a time value in `Before`
-  with a string in the same field of `After` was re-encoded as a string. If your script returns both images, check the
-  `Before` data that HTTP v0.7.1 and earlier delivered.
+- **Data changed silently, with no read failure:**
+  - a field only in `Before` was dropped;
+  - a time value in `Before` with a string in the same field of `After` was re-encoded as a string;
+  - an integer in `Before` with a time value in `After` was re-encoded as a time: `1` became
+    `1970-01-01T00:00:00.000001Z`. A response script that returns a JS `Date` produces a time value.
+
+  If your script returns both images, check the `Before` data that HTTP v0.7.1 and earlier delivered.
 - **Reads failed:** a field only in `After`, most fields that are NULL in only one image (a string set to NULL was the
   exception), and most other type changes (for example a number in one image and a string in the other) failed the
   read, so the pipeline stopped on every restart.
