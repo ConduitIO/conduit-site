@@ -34344,6 +34344,106 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.2.0",
+        "name": "v0.2.0",
+        "body": "## Changelog\n* e7a06f2e443ff34d0d347025aba20f91ab6c2dc0: chore: add Apache-2.0 LICENSE file (#23) (@devarismeroxa)\n* fdf2d354dceda65f34cb432f728a1c861274ecee: ci: test main on a weekly schedule and on demand (#24) (@devarismeroxa)\n* 944c51f80542c563015b0ced645e52a8d2a1320a: fix(deps): bump conduit-commons to v0.14.0 for the October Avro advisories, release v0.1.1 (#25) (@devarismeroxa)\n* 883903272d327485afb8e156744f5abaf7ff4d8a: fix(source)!: keep polling, report a stopped worker, resume from a per-measurement cursor (#27) (@devarismeroxa)\n* c674aa240c72ba4bf455871790ccf11859479087: fix(source)!: re-read a lookback window for late writes; declare the guarantee (#30) (@devarismeroxa)\n\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T02:57:04Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-influxdb/releases/tag/v0.2.0",
+        "assets": [
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T02:57:01Z",
+            "updated_at": "2026-12-21T02:57:03Z",
+            "download_count": 0,
+            "size": 8012754
+          },
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:57:01Z",
+            "updated_at": "2026-12-21T02:57:03Z",
+            "download_count": 0,
+            "size": 8651994
+          },
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T02:57:01Z",
+            "updated_at": "2026-12-21T02:57:02Z",
+            "download_count": 0,
+            "size": 7630603
+          },
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T02:57:01Z",
+            "updated_at": "2026-12-21T02:57:02Z",
+            "download_count": 0,
+            "size": 7988349
+          },
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:57:00Z",
+            "updated_at": "2026-12-21T02:57:01Z",
+            "download_count": 0,
+            "size": 8435695
+          },
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T02:57:00Z",
+            "updated_at": "2026-12-21T02:57:00Z",
+            "download_count": 0,
+            "size": 7723281
+          },
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T02:57:00Z",
+            "updated_at": "2026-12-21T02:57:01Z",
+            "download_count": 0,
+            "size": 8342757
+          },
+          {
+            "name": "conduit-connector-influxdb_0.2.0_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T02:56:59Z",
+            "updated_at": "2026-12-21T02:57:00Z",
+            "download_count": 0,
+            "size": 8678007
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.1.0",
         "name": "v0.1.0",
         "body": "## Changelog\n* b5e92c8f21852376cfb26008afef736f5b5c500a: InfluxDB source  (#7) (Parikshit Gothwal \u003cparikshit.g@gopherslab.com\u003e)\n* 93b2c3027df4ef2c44bfac6c4248c868fdc7ee09: Initial commit (Parikshit Gothwal \u003cparikshitgothwal14@gmail.com\u003e)\n* 510b763ae1a00afd5e4005d6f3c8722bf2214f59: Update CODEOWNERS (#14) (Haris Osmanagić \u003charis.osmanagic@gmail.com\u003e)\n* 338f8756352530c5de072bf5a77587c6b24c52d3: common config (Parikshit Gothwal \u003cparikshit.g@gopherslab.com\u003e)\n* edbb1d2a510a7845b9b9f0b3a337656bb6359cdc: fix: go generate (Parikshit Gothwal \u003cparikshit.g@gopherslab.com\u003e)\n* e4417aa8c1e20c107f98f71e39ba686dbe367a12: initial setup (headers, package, rules) (Parikshit Gothwal \u003cparikshit.g@gopherslab.com\u003e)\n* 4e2ca0491b49921cc0fe95552f5abe8fe4ce49dd: repo structure (Parikshit Gothwal \u003cparikshit.g@gopherslab.com\u003e)\n\n",
@@ -34441,7 +34541,7 @@
             "size": 7642870
           }
         ],
-        "is_latest": true
+        "is_latest": false
       }
     ]
   },

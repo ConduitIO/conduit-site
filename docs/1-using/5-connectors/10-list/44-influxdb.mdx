@@ -68,14 +68,14 @@ import Tooltip from '@mui/material/Tooltip';
 
 ## Latest release
 
-- [conduit-connector-influxdb_0.1.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Darwin_arm64.tar.gz)
-- [conduit-connector-influxdb_0.1.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Darwin_x86_64.tar.gz)
-- [conduit-connector-influxdb_0.1.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Linux_arm64.tar.gz)
-- [conduit-connector-influxdb_0.1.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Linux_i386.tar.gz)
-- [conduit-connector-influxdb_0.1.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Linux_x86_64.tar.gz)
-- [conduit-connector-influxdb_0.1.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Windows_arm64.tar.gz)
-- [conduit-connector-influxdb_0.1.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Windows_i386.tar.gz)
-- [conduit-connector-influxdb_0.1.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.1.0/conduit-connector-influxdb_0.1.0_Windows_x86_64.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Darwin_arm64.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Linux_arm64.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Linux_i386.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Linux_x86_64.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Windows_arm64.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Windows_i386.tar.gz)
+- [conduit-connector-influxdb_0.2.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-influxdb/releases/download/v0.2.0/conduit-connector-influxdb_0.2.0_Windows_x86_64.tar.gz)
 
 ## Description
 
@@ -101,6 +101,12 @@ pipelines:
           # a table. Here we have measurement and its unique key field in map.
           # Type: string
           measurements.*: ""
+          # Declares how points reach InfluxDB relative to the source:
+          # within-lookback means every point is written no later than lookback
+          # behind the newest point of its measurement already in InfluxDB. A
+          # point written later than that may never be read. Required.
+          # Type: string
+          ordering.guarantee: ""
           # Org is an organization name or ID.
           # Type: string
           org: ""
@@ -110,11 +116,45 @@ pipelines:
           # Url is the remote influxdb host for api calls.
           # Type: string
           url: ""
+          # How far after this host's time a point's timestamp may be. A point
+          # stamped later stops the source with influxdb.source.point_in_future:
+          # its time would hide points written later at normal times. A point
+          # within it is read, but counts as no later than now for the re-scan
+          # floor.
+          # Type: duration
+          clockSkew: "1m"
+          # The most points of one measurement the source accepts at exactly the
+          # same timestamp. The position carries the identity of every point
+          # emitted at the newest timestamp, so each record's position grows
+          # with it: about 35 bytes per point. Past the cap the source stops
+          # with influxdb.source.cursor_too_large instead of growing without
+          # bound.
+          # Type: int
+          cursor.maxPointsPerTimestamp: "1000"
+          # How far behind the newest point in InfluxDB a point may be written
+          # late. Every poll re-scans from the newest point at the previous poll
+          # minus this, so such a point is still read. A point written later
+          # than this behind the newest point may never be read (see
+          # ordering.guarantee). A longer lookback covers later writes; it costs
+          # re-read work on every poll and memory for the points of one window
+          # (see lookback.maxPoints), not position size.
+          # Type: duration
+          lookback: "5m"
+          # The most points of one measurement the source keeps in memory for
+          # one lookback window. Past it the source stops with
+          # influxdb.source.lookback_window_too_large: shorten lookback, or
+          # split the data across more measurements.
+          # Type: int
+          lookback.maxPoints: "200000"
           # This period is used by workers to poll for new data at regular
           # intervals.
           # Type: duration
           pollingPeriod: "5s"
-          # The maximum number of retries of failed operations.
+          # The number of times a measurement's query is retried, one
+          # pollingPeriod apart, after it fails. The count resets after a
+          # successful poll. When the retries are used up, the source stops the
+          # pipeline with influxdb.source.polling_stopped. With the default 0,
+          # the first failed query stops the pipeline.
           # Type: int
           retries: "0"
           # Maximum delay before an incomplete batch is read from the source.

@@ -1,12 +1,14 @@
 ---
-slug: '2026-12-21-connector-releases-clickhouse-dropbox-box'
-title: 'Connector releases: ClickHouse v0.2.0, Dropbox v0.1.2 and Box v0.1.2'
+slug: '2026-12-21-connector-releases-clickhouse-dropbox-box-influxdb'
+title: 'Connector releases: ClickHouse v0.2.0, InfluxDB v0.2.0, Dropbox v0.1.2 and Box v0.1.2'
 draft: false
 toc_max_heading_level: 4
-tags: [conduit, connector, release, connector-release, clickhouse, dropbox, box]
+tags: [conduit, connector, release, connector-release, clickhouse, influxdb, dropbox, box]
 ---
 
-ClickHouse v0.2.0, Dropbox v0.1.2 and Box v0.1.2 are out. ClickHouse v0.2.0 is a breaking release: the source needs
+ClickHouse v0.2.0, InfluxDB v0.2.0, Dropbox v0.1.2 and Box v0.1.2 are out. InfluxDB v0.2.0 is also breaking: the source
+needs `ordering.guarantee: within-lookback`, refuses a v0.1.x position until you reset it, and fixes a source that stopped
+reading after its first poll and resume paths that lost points. ClickHouse v0.2.0 is a breaking release: the source needs
 `ordering.guarantee: insert-monotonic`, the destination has a new `write.mode`, unknown parameters are refused, and the
 position format changes in a way you cannot downgrade from. Dropbox v0.1.2 fixes the upload request, which broke on a
 quote in a path and could store a file under another name when the path had a backslash, and refuses a path that is not
@@ -86,6 +88,83 @@ back, reset the position and use `snapshot: true`.
 
 Read the [full release notes](https://github.com/ConduitIO/conduit-connector-clickhouse/blob/v0.2.0/docs/releases/v0.2.0.md)
 before upgrading.
+
+### InfluxDB v0.2.0
+
+[v0.2.0](https://github.com/conduitio-labs/conduit-connector-influxdb/releases/tag/v0.2.0) ·
+[Connector page](/docs/using/connectors/list/influxdb)
+
+Only v0.1.0 was ever released, so this is the first update of the connector. It combines a security bump with three
+source fixes, and the position format changes, so read the breaking changes before you upgrade.
+
+**Breaking or behaviour changes**
+- **`ordering.guarantee: within-lookback` is required.** The source refuses to start without it
+  (`influxdb.source.ordering_undeclared`). The guarantee is relative to the newest point already in InfluxDB: a point
+  written later than `lookback` (default `5m`) behind the newest point is outside it and may never be read. Size
+  `lookback` for your slowest writer. A negative lookback is refused with `influxdb.source.lookback_invalid`.
+- **A v0.1.x position is refused** (`influxdb.source.position_v1_unverifiable`, which names the measurement). v0.1.x read
+  one field at a time and one series at a time, so the time it stored is the time of the last record emitted, not a point
+  before which everything was emitted. An inclusive resume from it could skip records, so none is offered. Reset the
+  source's position and the source reads each measurement from the beginning (at-least-once, with duplicates). In
+  practice every v0.1.0 pipeline had stopped reading after its first poll, so a reset re-reads the measurement.
+- **Rollback needs a reset too.** v0.1.0 panics on a v0.2.0 position, and v0.2.0 writes position version 2. An unknown
+  position version is refused with `influxdb.source.position_unsupported`.
+- **A worker that gives up stops the pipeline** with `influxdb.source.polling_stopped`, naming the measurement and the query
+  error. With the default `retries: 0`, the first failed query stops the pipeline. Before, the pipeline kept running and
+  read nothing.
+- **A point stamped in the future stops the source** (see below).
+- From `conduit-commons` v0.14.0: with schema extraction off, an integer outside ±(2^53−1) in a structured key or payload
+  stops the pipeline instead of being rounded. Avro input with truncated or trailing bytes, ambiguous union values and
+  decimals that do not fit their scale are rejected, empty Avro arrays decode to an empty list, and validation errors no
+  longer repeat the value. With extraction on (the default), int64 round-trips exactly.
+
+**Fixes**
+- **Polling no longer stops after the first poll.** `handleResult` returned `fmt.Errorf("...: %w", nil)`, which is not
+  nil, so every poll counted as failed. With the default `retries: 0` the worker exited after the first poll while the
+  pipeline kept running and read nothing. The source now keeps polling and waits one `pollingPeriod` between polls.
+- **Per-measurement positions.** All measurement workers shared one position, and a record of one measurement could carry
+  another measurement's unsent time, so a resume lost records. Each measurement now has its own cursor, emitted under one
+  lock. A resume used to skip every field after the first one (the query returned one field at a time); the query now
+  returns one time-ordered table and the cursor stores the IDs of the points already emitted at its time. Out-of-order
+  results stop the source with `influxdb.source.results_out_of_order`.
+- **Late writes via lookback.** Every poll re-reads from a floor, the newest point at the previous poll minus
+  `lookback`, so a point written late but within the window is still read. After a restart the source reads the points
+  newer than the position first and re-scans for late writes afterwards, so frequent restarts still make progress. A
+  restart repeats the points between the floor and the position (normally one `lookback` window): at-least-once.
+- **Clock fixes.** Every query ends at this host's time, not at InfluxDB's `now()`, so a server clock behind this host no
+  longer loses points (14 of 60 in the reproduction). A host clock that steps back is handled, and the floor never
+  passes `now - lookback`.
+- **Future points are refused.** A point more than `clockSkew` (default `1m`) after this host's time stops the source with
+  `influxdb.source.point_in_future`, naming the measurement. It is not emitted and moves neither the floor nor the cursor.
+  Delete or correct the point, fix the writer's clock, or raise `clockSkew`.
+- Bucket and measurement names are escaped as Flux strings, where before they were interpolated raw.
+
+**Caps and their codes**
+- `cursor.maxPointsPerTimestamp` (default 1000, about 35 bytes per point): points at one timestamp are listed in every
+  record's position. Past the cap the source stops at once with `influxdb.source.cursor_too_large`. Points at one timestamp
+  are series times fields; raise the cap and restart, which resumes with no loss. It must be greater than 0.
+- `lookback.maxPoints` (default 200000, about 139 bytes per point, about 28 MB at the default): the dedup window. Past it the
+  source stops with `influxdb.source.lookback_window_too_large`.
+- `clockSkew` (default `1m`) bounds how far ahead a point may be; see `influxdb.source.point_in_future`.
+
+**Upgrade steps**
+1. Set `ordering.guarantee: within-lookback`, and `lookback` for your slowest writer.
+2. Reset the source's position. Over the API: stop the pipeline, `DELETE` the source connector, `POST` it again with the
+   same settings (a GET returns them as `***`, so supply the token again), then start the pipeline. In a YAML pipeline file:
+   give the source connector a new id and start Conduit once with `--pipelines.allow-position-reset <pipeline-id>`.
+   Recreating a pipeline with the same ids keeps its position.
+3. Expect duplicates after the reset: the source reads each measurement from the beginning.
+4. Check the writers' clocks: a point more than `clockSkew` ahead now stops the source.
+
+**Security.** `conduit-commons` v0.6.0 to v0.14.0 fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and
+GHSA-fhm8-v27h-q65j. Built with Go 1.26.12, `golang.org/x/net` v0.64.0 and `google.golang.org/grpc` v1.83.2, the SDK stays
+at v0.14.1, and `govulncheck` reports no reachable vulnerability, where the v0.1.0 dependency set had 11. The binary
+reports its version instead of `(devel)`.
+
+This release has no release-notes file in the repository; the notes come from its pull requests
+([#25](https://github.com/conduitio-labs/conduit-connector-influxdb/pull/25),
+[#27](https://github.com/conduitio-labs/conduit-connector-influxdb/pull/27) and
+[#30](https://github.com/conduitio-labs/conduit-connector-influxdb/pull/30)).
 
 ### Dropbox v0.1.2
 
@@ -177,6 +256,7 @@ Advisories published on October 20, 2026 affect `conduit-commons` versions befor
 
 Affected releases and the release that fixes them:
 - ClickHouse v0.1.1 (`conduit-commons` v0.6.0): ClickHouse v0.2.0.
+- InfluxDB v0.1.0: InfluxDB v0.2.0.
 - Dropbox v0.1.1: Dropbox v0.1.2.
 - Box v0.1.1: Box v0.1.2.
 
