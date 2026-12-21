@@ -9,10 +9,11 @@ tags: [conduit, connector, release, connector-release, vitess, postgres, http, s
 Vitess v0.2.0, Postgres v0.28.1 and HTTP v0.7.2 are out. Vitess v0.2.0 fixes four ways the source could lose or skip
 changes, and it refuses to open on some configurations and saved positions that v0.1.x accepted: a snapshot from an
 explicit `replica` or `rdonly` tablet type, a v0.1.x snapshot position, and a v0.1.x position that holds the GTID
-`current`. Everyone on v0.1.x should upgrade, after reading the upgrade steps below. Vitess is now in the connector
-registry: `conduit connectors install vitess`. Postgres v0.28.1 and HTTP v0.7.2 take connector SDK v0.18.3, which fixes
-the payload schema for an update whose before and after images differ in shape. The default Postgres configuration was
-not affected.
+`current`. Recover a refused position by resetting it with the snapshot on: a reset with the snapshot off loses every
+change made while the pipeline was stopped. Vitess is now in the connector registry: `conduit connectors install vitess`.
+Postgres v0.28.1 and HTTP v0.7.2 take connector SDK v0.18.3, which fixes the payload schema for a record whose before
+and after images differ in shape. The default Postgres configuration was not affected. HTTP sources that return both
+images should check their data: some type changes were re-encoded with no error.
 
 <!--truncate-->
 
@@ -26,25 +27,29 @@ the failing config path and a fix. The pipeline does not start until you act.
 - **`vitess.source.snapshot_on_non_primary`: the snapshot reads from the primary.** `tabletType` now defaults to
   `primary`; v0.1.x documented that default but did not apply it. VTGate can serve each query from a different healthy
   tablet, and a replica up to 30 seconds behind still counts as healthy, so a snapshot from a replica could miss
-  changes. With `snapshot: true` (the default) and an explicit `tabletType: replica` or `rdonly`, the source refuses to
+  changes. With the snapshot on (the default) and an explicit `tabletType: replica` or `rdonly`, the source refuses to
   open. Do one of these:
   - set `tabletType: primary`;
   - set `snapshot: false`;
-  - set `snapshot.allowReplicaLossWindow: true` to accept the loss window. The source then logs a warning at open.
+  - set `snapshot.allowReplicaLossWindow: true`, which accepts that changes can be lost. The source then logs a warning
+    at open.
 - **`vitess.source.position_missing_gtid`: a v0.1.x snapshot position is refused.** It has no start GTID, so the source
-  cannot tell where change capture must start, and it does not resume from "now". To recover:
-  1. Stop the pipeline.
-  2. Reset the source's position: delete and recreate the source connector.
-  3. Start the pipeline. The snapshot reads the table again.
-
-  Rows deleted upstream during the earlier snapshot are not removed from the destination.
+  cannot tell where change capture must start, and it does not resume from "now". Reset the position with the snapshot
+  on, as described under "Resetting a position" below.
 - **`vitess.source.position_current_gtid`: a v0.1.x position that holds the GTID `current` is refused.** v0.1.x started
   change capture at `current`, and vtgate replaces it only for a shard that has sent an event. Resuming from it would
-  start that shard at the present and lose its writes made while the source was down. Reset the position as above.
-  v0.1.x change-capture positions without `current` resume unchanged.
-- **`vitess.source.invalid_address` and `vitess.source.invalid_tablet_type`:** `address` and `tabletType` are validated
-  at open. The port must be 1 to 65535. `address` now also accepts host names with `_` and IPv6 literals such as
-  `[::1]:15991`.
+  start that shard at the present and lose its writes made while the source was down
+  ([#176](https://github.com/conduitio-labs/conduit-connector-vitess/issues/176)). This case comes from reading the
+  vtgate source and was never reproduced on vttestserver, where one mysqld serves every shard. Reset the position with
+  the snapshot on. v0.1.x change-capture positions without `current` resume unchanged.
+- **`vitess.source.invalid_address` and `vitess.source.invalid_tablet_type`:** `address` and `tabletType` are now
+  validated at open. The port must be 1 to 65535. `address` now also accepts host names with `_` and IPv6 literals such
+  as `[::1]:15991`.
+- **The source reads ahead by default.** v0.1.x was built on connector SDK v0.12.0, whose source middleware set
+  `sdk.batch.size` to `0` when it was unset, so the source read one record at a time. v0.2.0 is built on SDK v0.18.4,
+  where the default is `100`: the SDK reads up to 100 records ahead of Conduit. Records read ahead but not yet handed to
+  Conduit are dropped when the source stops and read again after a restart. To read one record at a time as before, set
+  `sdk.batch.size: "0"` and `sdk.batch.delay: "0"` on the source.
 - **Change capture moves to a replica for lower-case `replica` or `rdonly`.** `tabletType` is now case-insensitive, and
   `master` is read as `primary`. In v0.1.x a lower-case `replica` or `rdonly` was not recognised, and change capture
   streamed from the primary. It now streams from a replica. Upper-case values behave as before.
@@ -54,52 +59,78 @@ the failing config path and a fix. The pipeline does not start until you act.
   If those binary logs were purged by then, the source stops with `vitess.source.gtid_unavailable` and never continues
   from a later point. Raise `binlog_expire_logs_seconds` above the duration of the snapshot. If the GTID set cannot be
   read when the source starts, it stops with `vitess.source.gtid_capture_failed`.
-- **Duplicates are possible, losses are not.** A change the snapshot also read is delivered twice, and the
-  acknowledged records of a transaction interrupted by a restart can arrive again. The destination must upsert by key, which
-  the Vitess destination does.
+- **Delivery is at least once on the tested paths.** A change the snapshot also read is delivered twice, and the
+  acknowledged records of a transaction interrupted by a restart can arrive again. The destination must upsert by key,
+  which the Vitess destination does. Three paths are untested (see "Not tested" below), and
+  `snapshot.allowReplicaLossWindow: true` is an explicit opt-in to losing changes.
+
+**Resetting a position.** Stop the pipeline, delete and recreate the source connector so it has no saved position, and
+start the pipeline.
+- **With the snapshot on (the default), no change is skipped.** The source captures the executed GTID set, snapshots the
+  table and then starts change capture from that GTID set. Rows inserted or updated while the pipeline was stopped arrive
+  in the snapshot, and rows already at the destination arrive again. **Rows deleted upstream before the snapshot stay at
+  the destination**: no delete is delivered for them. The snapshot needs `tabletType: primary`.
+- **With `snapshot: false`, every change made while the pipeline was stopped is lost.** A change-capture-only source
+  with no saved position starts at the GTID set executed when it opens, so the inserts, updates and deletes made since
+  the stop are never delivered.
+- A change-capture-only source can turn the snapshot on for the reset and leave it on: once a change-capture position is
+  saved, the source resumes from it and does not snapshot again.
 
 **Data-loss fixes**
-- **Changes made during the snapshot are no longer lost** (#170). Change capture used to start at the GTID current when
-  the snapshot ended, so rows written while it ran were in neither the snapshot nor the change stream. The source now
-  captures the primary's executed GTID set before the snapshot starts, and change capture starts from it.
-- **Every row change of a multi-statement transaction is delivered** (#174). Only the last row event of a transaction
-  was emitted before.
-- **A restart after a partly acknowledged transaction no longer skips the rest of it** (#175). Every record of a
-  transaction used to carry the position after the commit. Now only the last record does; the others carry the position
-  from before the transaction, so a restart replays it.
-- **A change-capture-only source records its starting point when it opens** (#175). With `snapshot: false` and no saved
+- **Changes made during the snapshot are no longer lost**
+  ([#170](https://github.com/conduitio-labs/conduit-connector-vitess/pull/170)). Change capture used to start at the GTID
+  current when the snapshot ended, so rows written while it ran were in neither the snapshot nor the change stream. The
+  source now captures the primary's executed GTID set before the snapshot starts, and change capture starts from it.
+- **Every row change of a multi-statement transaction is delivered**
+  ([#174](https://github.com/conduitio-labs/conduit-connector-vitess/pull/174)). Only the last row event of a
+  transaction was emitted before.
+- **A restart after a partly acknowledged transaction no longer skips the rest of it**
+  ([#175](https://github.com/conduitio-labs/conduit-connector-vitess/pull/175)). Every record of a transaction used to
+  carry the position after the commit. Now only the last record does; the others carry the position from before the
+  transaction, so a restart replays it.
+- **A change-capture-only source records its starting point when it opens**
+  ([#175](https://github.com/conduitio-labs/conduit-connector-vitess/pull/175)). With `snapshot: false` and no saved
   position, the source started at `current`, so the first transaction after a quiet start could be skipped. It now reads
   the primary's executed GTID set at open.
 
 **What changed**
 - Every record has a distinct position, including a transaction that changes the same row twice. Before, two records
-  could share a position, which Conduit's engine rejects with `pipeline.duplicate_source_position`.
-- A schema change in the middle of a transaction no longer retypes rows of that transaction already received.
+  could share a position, which Conduit's engine rejects with `pipeline.duplicate_source_position`
+  ([#175](https://github.com/conduitio-labs/conduit-connector-vitess/pull/175)).
+- A schema change in the middle of a transaction no longer retypes rows of that transaction already received
+  ([#175](https://github.com/conduitio-labs/conduit-connector-vitess/pull/175)).
 - Shutdown no longer leaks the vtgate connection or blocks the CDC listener on a full buffer, and `Teardown` never races
-  an in-flight `Read`.
+  an in-flight `Read` ([#168](https://github.com/conduitio-labs/conduit-connector-vitess/pull/168),
+  [#177](https://github.com/conduitio-labs/conduit-connector-vitess/pull/177)).
 - With `sdk.batch.size: 0` (passthrough mode), stopping a pipeline is a clean stop instead of a connector error. A real
-  error at the same moment as a stop is logged at Warn.
+  error at the same moment as a stop is logged at Warn
+  ([#179](https://github.com/conduitio-labs/conduit-connector-vitess/pull/179)). In this mode a `Read` that ignores
+  context cancellation can still overlap `Teardown`
+  ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).
 - An update whose before and after images differ in shape no longer fails every read or loses fields (SDK v0.18.3).
 - `conduit-connector-sdk` goes from v0.12.0 to
-  [v0.18.4](https://github.com/ConduitIO/conduit-connector-sdk/releases/tag/v0.18.4). Parameter names, defaults and
-  validation are unchanged. At `Teardown` the SDK cancels the context it passed to `Open`. With read-ahead batching on
-  (the default), it waits for `Open`, `Read` and `ReadN` to return, for up to 30 seconds or until the caller's context
-  is done, before it calls the connector's `Teardown`. If they have not returned by then, `Teardown` returns
-  `sdk.source.reader_not_stopped` and the connector's `Teardown` is not called. Records read ahead but not delivered
-  are dropped and read again after a restart. Built with Go 1.26.
+  [v0.18.4](https://github.com/ConduitIO/conduit-connector-sdk/releases/tag/v0.18.4). Connector parameter names are
+  unchanged; the default and validation changes are listed above. At `Teardown` the SDK cancels the context it passed
+  to `Open`. With read-ahead on (the default), it waits for `Open`, `Read` and `ReadN` to return, for up to 30 seconds
+  or until the caller's context is done, before it calls the connector's `Teardown`. If they have not returned by then,
+  `Teardown` returns `sdk.source.reader_not_stopped` and the connector's `Teardown` is not called. Built with Go 1.26.
 - Positions carry `version: 2`, plus `tx_gtid` and `tx_row` per record.
 
 **Upgrade steps**
-- Check every Vitess source for `snapshot: true` with an explicit `replica` or `rdonly`, and pick one of the three fixes
-  above before upgrading.
+- Check every Vitess source with the snapshot on (the default, including sources that do not set `snapshot`) for an
+  explicit `replica` or `rdonly`, and pick one of the three fixes above before upgrading.
 - Check that `binlog_expire_logs_seconds` is longer than your snapshots take.
-- A pipeline that stops with `position_missing_gtid` or `position_current_gtid` needs its position reset; it then
-  snapshots again.
+- A pipeline that stops with `position_missing_gtid` or `position_current_gtid` needs its position reset with the
+  snapshot on. Do not reset with `snapshot: false` unless you accept losing the changes made while it was stopped.
 - Install from the registry with `conduit connectors install vitess`.
-- Not verified, as the release states: a SIGKILL during the engine's own checkpoint, a partial ack across shards, and a
-  change-capture start from a lagging replica. These paths have unit tests and integration tests against vttestserver
-  v21. Read the [full release notes](https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.0)
-  and the README's "Upgrading from v0.1.x".
+
+**Not tested.** The fixes are covered by unit tests and by integration tests against vttestserver v21. These scenarios
+were not tested: a SIGKILL during the engine's own checkpoint, a partial ack across shards, and a change-capture start
+from a lagging replica. The `current` position case
+([#176](https://github.com/conduitio-labs/conduit-connector-vitess/issues/176)) was found by reading the vtgate source
+and could not be reproduced on vttestserver. Read the
+[full release notes](https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.0) and the README's
+"Upgrading from v0.1.x".
 
 ### Postgres v0.28.1
 
@@ -108,23 +139,28 @@ the failing config path and a fix. The pipeline does not start until you act.
 
 **Breaking or behaviour changes.** None for the default configuration. Positions, configuration and the destination do
 not change.
-- **Who was exposed:** a source in logical replication mode with all of `sdk.schema.extract.payload.enabled: true` (off
-  by default in this connector), `logrepl.withAvroSchema: false`, and `REPLICA IDENTITY FULL` with an update that sets a
-  column from NULL to a value. In the default mode the connector attaches its own table-wide schema, so the SDK's
-  inference never ran. The Debezium mode refuses `sdk.schema.extract.payload.enabled: true` with
-  `debezium.config_invalid`, so it was never exposed.
-- **What went wrong:** the SDK built the payload schema from the `After` image alone. A field only in `Before` was
-  dropped with no error. A field only in `After`, or a type that changed, failed the read (`avro: missing required
-  field`, `unsupported for Avro long`), and the pipeline stopped again on every restart.
+- **Who was exposed:** a source in logical replication mode with all of these:
+  - `sdk.schema.extract.payload.enabled: true` (off by default in this connector);
+  - `logrepl.withAvroSchema: false`;
+  - `REPLICA IDENTITY FULL`, and an update in which a column is NULL in one image and not in the other. Both directions
+    were exposed: NULL to a value, and a value to NULL in a column of any type other than text (`avro: unknown union type
+    long`). A text column set to NULL encoded correctly.
+
+  In the default mode the connector attaches its own table-wide schema, so the SDK's inference never ran. The Debezium
+  mode refuses `sdk.schema.extract.payload.enabled: true` with `debezium.config_invalid`, so it was never exposed.
+- **What went wrong:** the SDK built the payload schema from the `After` image alone, so encoding `Before` failed and the
+  read failed (`avro: *avro.null is unsupported for Avro int`, `avro: unknown union type long`). The pipeline stopped
+  again on every restart. For this connector it was always a failed read, never a silent change: every column is in both
+  images, with the same type.
 - **What changes for a consumer of an exposed source:** an update that changed shape registers a new payload schema
-  version, in which a field only one image carries is `["null", T]` with default null. An image that did not carry the
-  field decodes it as null, so consumers that treat the field as required must accept null. Updates whose images have
-  the same shape produce the schema they always did. A pair the SDK cannot merge stops the source with
+  version, in which a field that is NULL in one image is `["null", T]` with default null. Updates whose images have the
+  same shape produce the schema they always did. A pair the SDK cannot merge stops the source with
   `sdk.schema.before_after_unmergeable` and the field path.
 
 **What changed**
-- `conduit-connector-sdk` v0.18.2 to [v0.18.3](https://github.com/ConduitIO/conduit-connector-sdk/releases/tag/v0.18.3),
-  which takes `conduit-commons` v0.13.1 to v0.14.0 and `google.golang.org/grpc` v1.85.0 to v1.86.0.
+- `conduit-connector-sdk` v0.18.2 to [v0.18.3](https://github.com/ConduitIO/conduit-connector-sdk/releases/tag/v0.18.3)
+  ([#549](https://github.com/ConduitIO/conduit-connector-postgres/pull/549)), which takes `conduit-commons` v0.13.1 to
+  v0.14.0 and `google.golang.org/grpc` v1.85.0 to v1.86.0.
 
 **Upgrade steps**
 - None. Rollback to v0.28.0 needs no migration and restores the old behaviour for the exposed configuration; until you
@@ -136,18 +172,26 @@ not change.
 [v0.7.2](https://github.com/ConduitIO/conduit-connector-http/releases/tag/v0.7.2) ·
 [Connector page](/docs/using/connectors/list/http)
 
-**Breaking or behaviour changes.** Only for a source whose response script returns an update with `Before` and `After`
-of different shapes. Before v0.7.2, a field only in `Before` was dropped with no error, and a field only in `After`, or
-a type that changed, failed the read. Both images now survive. The update registers a new, wider payload schema version, and an image that
-did not carry an optional field decodes it as null. A source without a response script sends no `Before` and is not
-affected.
+**Breaking or behaviour changes.** For a source whose response script returns a record with structured data in both
+`Before` and `After`, whatever the operation. Up to v0.7.1 the SDK built the payload schema from `After` alone:
+- **Data changed silently, with no read failure:** a field only in `Before` was dropped, and a time value in `Before`
+  with a string in the same field of `After` was re-encoded as a string. If your script returns both images, check the
+  `Before` data that HTTP v0.7.1 and earlier delivered.
+- **Reads failed:** a field only in `After`, most fields that are NULL in only one image (a string set to NULL was the
+  exception), and most other type changes (for example a number in one image and a string in the other) failed the
+  read, so the pipeline stopped on every restart.
+
+From v0.7.2 both images are encoded intact. Such a record registers a new, wider payload schema version, and an image
+that did not carry an optional field decodes it as null. A source without a response script sends no `Before` and was
+not affected.
 
 **What changed**
 - `conduit-connector-sdk` v0.18.2 to [v0.18.3](https://github.com/ConduitIO/conduit-connector-sdk/releases/tag/v0.18.3)
   ([#123](https://github.com/ConduitIO/conduit-connector-http/pull/123)), with a regression test through the source's
   real record path. A pair of images the SDK cannot merge stops the source with `sdk.schema.before_after_unmergeable`.
-- The README links conduitdata.io instead of conduit.io (#119), and a Splunk test no longer reuses management
-  connections between searches (#121).
+- The README links conduitdata.io instead of conduit.io
+  ([#119](https://github.com/ConduitIO/conduit-connector-http/pull/119)), and a Splunk test no longer reuses management
+  connections between searches ([#121](https://github.com/ConduitIO/conduit-connector-http/pull/121)).
 
 **Upgrade steps**
 - None. Rollback to v0.7.1 brings the old behaviour back. If a source stops with `sdk.schema.before_after_unmergeable`,
