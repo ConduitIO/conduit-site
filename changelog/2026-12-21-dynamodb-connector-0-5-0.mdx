@@ -1,0 +1,97 @@
+---
+slug: '2026-12-21-dynamodb-connector-0-5-0'
+title: 'DynamoDB connector v0.5.0: exact numbers, updates that add or remove attributes'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, dynamodb]
+---
+
+[DynamoDB connector v0.5.0](https://github.com/conduitio-labs/conduit-connector-dynamodb/releases/tag/v0.5.0) is out.
+It is a breaking release: the source now delivers numbers as `float64` instead of strings, and it stops on values it
+cannot hold exactly instead of changing them. It also fixes two ways the source lost data or stopped for good on an
+`UPDATE`, and a destination that cut floats to six decimal places.
+
+<!--truncate-->
+
+The release is on GitHub only. It is not in the connector registry.
+
+### Breaking changes
+
+- **Numbers are `float64`.** Number (`N`) attributes, numeric partition keys and numeric sort keys arrive as `float64`.
+  Before, they arrived as strings, so a DynamoDB-to-DynamoDB pipeline wrote every number back as a string. The extracted
+  payload and key schemas change from `string` to `double` for number fields, so a new schema version is registered.
+- **A number a `float64` cannot hold exactly stops the source.** That covers integers of 2^53 or more and decimals with
+  more than about 15 to 17 significant digits. The source stops with `dynamodb.source.number_not_representable`, which
+  names the attribute path and never the value.
+- **New option `numbers.asString: true`** passes every number on as DynamoDB's exact decimal text. Use it for tables with
+  such values, or for consumers that expect strings.
+- **Sets stop the source.** `NS`, `SS` and `BS` attributes stop it with `dynamodb.source.set_unsupported`, naming the
+  attribute path. Up to v0.4.3 an item with a set failed at the plugin boundary, so nothing that worked is removed. The
+  opt-in `sets.asList: true` delivers a set as a list. The record has nowhere to carry a set type, so a DynamoDB
+  destination writes that list back as `L`, not as a set.
+- **Unknown attribute types stop the source** with `dynamodb.source.attribute_type_unsupported`. Before, such a value
+  became the string `"<unknown>"`.
+- **A DynamoDB-to-DynamoDB pipeline needs the destination on v0.5.0 too.** Earlier destinations write a float with six
+  decimals.
+
+### Fixes
+
+**Destination floats ([#432](https://github.com/conduitio-labs/conduit-connector-dynamodb/pull/432)).** The destination
+wrote every float with `%f`, which cuts it to six decimal places without an error. `1e-7` was stored as `0`, and
+`0.1234567` as `0.123457`. A key field went through the same code, so a create keyed `1e-7` wrote the item with key `0`,
+and a delete keyed `1e-7` deleted the item with key `0`. Floats are now written exactly. NaN, infinities and values
+outside DynamoDB's number range (below `1E-130`, or at or above `1E+126`) are refused with
+`dynamodb.destination.number_not_representable`. The error names the field path, not the value.
+
+Items written by v0.4.3 or earlier are not repaired. Re-sync them, and delete any items written under truncated keys.
+
+**Updates that add, remove or change attributes
+([#436](https://github.com/conduitio-labs/conduit-connector-dynamodb/pull/436)).** The SDK extracts a payload schema
+for every record from the after image alone and encodes the before image with it. So the two images of one update had
+to have the same shape.
+
+- Up to v0.4.3, with default settings, an update that **added** an attribute stopped the pipeline permanently with
+  `avro: missing required field`. The record was never delivered and the position did not move, so it stopped again
+  after every restart.
+- **If you run v0.4.3,** an update that **removed** an attribute silently dropped it from the before image. No error was
+  raised.
+- v0.5.0 builds one payload schema that holds both images. An attribute present in only one image is optional, and it
+  decodes as `null` in the other image, the same as a DynamoDB `NULL`. An Avro record has no "absent" value.
+- An update that changes an attribute between a list or map and a number, string, binary, boolean or the other
+  container (number to list, list to map) cannot be held by one Avro schema. It stops with
+  `dynamodb.source.payload_schema`, naming the attribute. A list or map changed to or from `NULL` is delivered.
+- The workaround for that case is `sdk.schema.extract.payload.enabled: false`. It delivers such updates with both images
+  complete and no payload schema.
+- A DynamoDB destination now writes a `null` field as a DynamoDB `NULL`. Up to v0.4.3 any `null` stopped it with
+  `unsupported attribute value type: <nil>`. It leaves out an attribute that the source lists in the
+  `dynamodb.after.absent` metadata, so an update that removes an attribute removes it in the destination, and a
+  DynamoDB-to-DynamoDB pipeline keeps the two items equal.
+- If that metadata names an attribute that is missing from the payload (a processor renamed or dropped it without
+  updating the list), the destination stops with `dynamodb.destination.absent_metadata_stale`. Update or drop the
+  metadata in the processor, or set `sdk.schema.extract.payload.enabled: false` on the source.
+
+### Other changes
+
+- **`conduit-commons` v0.6.0 to v0.14.0** ([#431](https://github.com/conduitio-labs/conduit-connector-dynamodb/pull/431)).
+  This fixes GHSA-2cr9-8q6v-733r, GHSA-hx9g-59x7-9h4x, GHSA-94xc-rjcp-83cr and GHSA-fhm8-v27h-q65j in the Avro schema
+  path. The release is built with Go 1.26.12, and `govulncheck` reports no reachable vulnerabilities. The new version
+  fails closed where it used to change values silently:
+  - With schema extraction turned off, an integer outside ±(2^53−1) in a structured key or payload stops the pipeline
+    with `ErrIntegerNotRepresentable` instead of being rounded.
+  - Avro payloads with truncated or trailing bytes, ambiguous union values, and decimals that do not fit their scale are
+    rejected.
+  - Empty Avro arrays decode to an empty list instead of nil.
+  - Validation errors no longer echo the value.
+
+  No configuration change is needed for these.
+- **Release workflow** ([#433](https://github.com/conduitio-labs/conduit-connector-dynamodb/pull/433)). A tag is checked
+  against `connector.yaml` before the release is built.
+
+### Upgrade and rollback
+
+- Upgrade by installing v0.5.0. Downstream consumers that relied on numbers as strings set `numbers.asString: true`, or
+  format the field in a processor.
+- Positions are unaffected. The snapshot restarts, and the CDC position is the stream sequence number. v0.4.3 resumes
+  from v0.5.0 positions, because the key text is unchanged.
+- Rolling back to v0.4.3 brings back the advisories, the string numbers, the float truncation, and the update failures
+  above. Items with sets fail again.

@@ -31558,6 +31558,106 @@
     "fork_count": 1,
     "releases": [
       {
+        "tag_name": "v0.5.0",
+        "name": "v0.5.0",
+        "body": "## Changelog\n* a3c721eaa70409bcd26750f59a6e90ca20ca86fc: ci(release): check the tag against connector.yaml before releasing (#433) (@devarismeroxa)\n* e1006e43678be66949fb92993f8c4fbfef514486: ci: test main on a weekly schedule and on demand (#430) (@devarismeroxa)\n* 06beea92af1c8efc8322e0ce3f69d2abd04f642a: fix(deps): bump conduit-commons to v0.14.0 for the October Avro advisories, release v0.4.4 (#431) (@devarismeroxa)\n* 0728d34637537ba97e48a7b2d155e014b80f1f44: fix(destination): write floats exactly, refuse what DynamoDB cannot hold (#432) (@devarismeroxa)\n* a4508188d99973fe6e7df5645d526cf8c9317b58: fix(source)!: numbers keep their type; refuse what a record cannot hold (#434) (@devarismeroxa)\n* 18ef1d7e011c934d9f63964e95c3c01380dd0723: fix(source): one payload schema for both images of an update (#436) (@devarismeroxa)\n\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T05:28:56Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-dynamodb/releases/tag/v0.5.0",
+        "assets": [
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T05:28:52Z",
+            "updated_at": "2026-12-21T05:28:53Z",
+            "download_count": 0,
+            "size": 9134499
+          },
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T05:28:52Z",
+            "updated_at": "2026-12-21T05:28:53Z",
+            "download_count": 0,
+            "size": 9885556
+          },
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T05:28:52Z",
+            "updated_at": "2026-12-21T05:28:53Z",
+            "download_count": 0,
+            "size": 8697095
+          },
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T05:28:52Z",
+            "updated_at": "2026-12-21T05:28:53Z",
+            "download_count": 0,
+            "size": 9020296
+          },
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T05:28:53Z",
+            "updated_at": "2026-12-21T05:28:54Z",
+            "download_count": 0,
+            "size": 9652075
+          },
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T05:28:53Z",
+            "updated_at": "2026-12-21T05:28:54Z",
+            "download_count": 0,
+            "size": 8808360
+          },
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T05:28:53Z",
+            "updated_at": "2026-12-21T05:28:54Z",
+            "download_count": 0,
+            "size": 9483870
+          },
+          {
+            "name": "conduit-connector-dynamodb_0.5.0_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-dynamodb/releases/download/v0.5.0/conduit-connector-dynamodb_0.5.0_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T05:28:53Z",
+            "updated_at": "2026-12-21T05:28:54Z",
+            "download_count": 0,
+            "size": 9928396
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.4.3",
         "name": "v0.4.3",
         "body": "## Changelog\n* 2f02243290cf4d36e950562c2272d719bdcc59bb: fix: support AssumeRole for AWS credentials in SourceConfig (#198) (@annsway)\n\n",
@@ -31655,7 +31755,7 @@
             "size": 8704803
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.4.2",
