@@ -222,6 +222,22 @@ func (s *Source) Teardown(context.Context) error {
 }
 ```
 
+Things to know about the way the SDK calls `Teardown`:
+
+- The context passed to `Open()` is cancelled when `Teardown` starts, even if
+  the caller never cancelled it. `Open()`, `Read()` and `ReadN()` must return
+  when their context is done.
+- With read-ahead batching on (the default), the SDK waits for an in-flight
+  `Open()`, `Read()` or `ReadN()` to return before it calls your `Teardown()`,
+  so `Teardown()` never runs concurrently with them.
+- If one of them does not return within 30 seconds, the SDK returns an error
+  with the code `sdk.source.reader_not_stopped` from `Teardown` and does **not**
+  call your `Teardown()`. Fix the call so it honors its context.
+- Calling `Open()` after `Teardown()` on the same source returns an error.
+
+These rules apply from the SDK release that contains
+[conduit-connector-sdk#452](https://github.com/ConduitIO/conduit-connector-sdk/pull/452).
+
 ## Schema
 
 By default, the [sdk source middleware](https://pkg.go.dev/github.com/conduitio/conduit-connector-sdk#SourceWithSchemaExtraction)
