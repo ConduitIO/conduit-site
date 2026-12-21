@@ -222,6 +222,32 @@ func (s *Source) Teardown(context.Context) error {
 }
 ```
 
+From [Connector SDK v0.18.4](https://github.com/ConduitIO/conduit-connector-sdk/releases/tag/v0.18.4),
+the SDK calls `Teardown` like this:
+
+- The context passed to `Open()` is cancelled when `Teardown` starts, even if
+  the caller never cancelled it. `Open()`, `Read()` and `ReadN()` must return
+  when their context is done.
+- The SDK waits for an in-flight `Open()` to return before it calls your
+  `Teardown()`. With read-ahead batching on (the default, `sdk.batch.size: 100`),
+  it also waits for an in-flight `Read()` or `ReadN()`, so your `Teardown()`
+  never runs concurrently with them.
+- The wait lasts at most 30 seconds, or until the context passed to `Teardown`
+  is done. If a call has not returned by then, `Teardown` returns an error with
+  the code `sdk.source.reader_not_stopped` and the SDK does **not** call your
+  `Teardown()`. Whatever the connector holds stays open until the plugin process
+  exits; for a built-in connector, until Conduit restarts. Fix the call so it
+  honors its context.
+- Records the SDK read ahead but did not hand to Conduit are dropped at
+  `Teardown`. They were never acknowledged, so they are read again after a
+  restart.
+- Calling `Open()` after `Teardown()` on the same source returns an error.
+
+In passthrough mode (`sdk.batch.size: 0` and `sdk.batch.delay: 0`), a `Read()`
+or `ReadN()` that ignores its context can still run at the same time as your
+`Teardown()`
+([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).
+
 ## Schema
 
 By default, the [sdk source middleware](https://pkg.go.dev/github.com/conduitio/conduit-connector-sdk#SourceWithSchemaExtraction)
