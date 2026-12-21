@@ -11,8 +11,8 @@ Materialize v0.3.2, Pulsar v0.1.2, RabbitMQ v0.4.2 and SQS v0.3.2 are out. Sever
 previous release ran, on purpose: S3 listing mode needs `cdc.allowLossyListing: true`, S3 bytearray and Security Lake
 destinations refuse a before image, the Elasticsearch destination needs the `read` and `maintenance` privileges to
 delete, the Postgres destination refuses a decimal for a column that does not store a number and a drift marker a
-processor added data to, and a Neo4j pipeline with large integer ordering values must re-snapshot. All six labs
-connectors move to a `conduit-commons` version that fixes four Avro advisories, and RabbitMQ also fixes TLS
+processor added data to, and a Neo4j pipeline resuming from a v0.1.1 position that holds an integer of 2^53 or more must re-snapshot. All
+seven labs connectors move to a `conduit-commons` version that fixes four Avro advisories, and RabbitMQ also fixes TLS
 certificate verification being switched off in some builds.
 
 <!--truncate-->
@@ -86,7 +86,8 @@ records and configuration do not change.
 - **The destination stores a before image or refuses (`s3.destination.before_image_unrepresentable`).** Up to v0.17.0
   every format wrote only `Payload.After`; the old row of an update or delete (`Payload.Before`, for example from a
   Postgres source with `REPLICA IDENTITY FULL`) was dropped without an error. Now `json` writes a `Before` key and
-  `parquet` a `before` column (typed Parquet types it like `payload`). A `bytearray` or `security-lake` destination
+  `parquet` a `before` column (typed Parquet types it like `payload`, and refuses a raw-bytes before image with
+  `s3.destination.parquet_payload_not_structured`). A `bytearray` or `security-lake` destination
   refuses a record that carries a before image unless `format.allowBeforeImageLoss: true`, which logs an error-level
   line at every `Open`. The records before the refused one in the batch are written; it and the rest are delivered
   again. Consumers may see the extra `Before` key or `before` column; readers that match columns by name may need
@@ -153,13 +154,16 @@ logged. From v0.1.2 the position is read back exactly and carries a `version` fi
   `--pipelines.allow-position-reset <pipeline-id>` (without it Conduit refuses the change with
   `provisioning.position_reset_refused`). An API pipeline: stop the pipeline, `DELETE /v1/connectors/{id}`,
   `POST /v1/connectors` again with the settings from where you defined them (a GET returns every setting as `***`), and
-  start it.
+  start it. Send `Content-Type: application/json` on every POST (stop, create and start); without it the API answers
+  `api.content_type_unsupported`.
 - **`neo4j.source.position_version_unsupported`:** a position with a version newer than the connector reads, or a
   negative one, is refused.
 - Rolling back to v0.1.1 and upgrading again hits `position_precision_lost` again. v0.1.1 reads large integers lossily.
-- conduit-commons v0.14.0 behaviour changes: with `sdk.schema.extract.key.enabled: false`, a key property whose
-  integer is outside ±(2^53−1) now stops the pipeline instead of being rounded; empty Avro arrays decode to an empty
-  list instead of nil; configuration type errors no longer repeat the offending value.
+- conduit-commons v0.14.0 behaviour changes, no configuration change: Avro data that is truncated or has trailing
+  bytes is rejected; a value that matches more than one Avro union branch, or a decimal the schema cannot represent,
+  fails to encode instead of being guessed or rounded; with `sdk.schema.extract.key.enabled: false`, a key property
+  whose integer is outside ±(2^53−1) stops the pipeline instead of being rounded. Output changes only: empty Avro
+  arrays decode to an empty list instead of nil, and configuration type errors no longer repeat the value.
 
 **What changed**
 - `conduit-commons` v0.6.0 to v0.14.0 (the advisories below), Go 1.26.12, `golang.org/x/net` v0.64.0 and
@@ -259,7 +263,7 @@ Artemis above.
 
 ### `conduit-commons` advisories
 
-Advisories published on October 20, 2026 affect `conduit-commons` v0.6.0, which the previous releases of the six labs
+Advisories published on October 20, 2026 affect `conduit-commons` v0.6.0, which the previous releases of the seven labs
 connectors were built with:
 - [GHSA-2cr9-8q6v-733r](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-2cr9-8q6v-733r): Avro decoding of nested unions can drop map keys or values without an error.
 - [GHSA-hx9g-59x7-9h4x](https://github.com/ConduitIO/conduit-commons/security/advisories/GHSA-hx9g-59x7-9h4x): Avro encoding can use another schema's encoder for named types and write wrong data without an error.
