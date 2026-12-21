@@ -1,0 +1,296 @@
+---
+IMPORTANT: This file was generated using src/connectorgen/main.go. DO NOT EDIT.
+
+title: "vitess"
+description: "The Vitess source and destination plugin for Conduit, written in Go."
+---
+
+import ReactDiffViewer from 'react-diff-viewer';
+import Chip from '@mui/material/Chip';
+import Box from "@mui/system/Box";
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import IconButton from '@mui/material/IconButton';
+import Stack from '@mui/material/Stack';
+import Link from '@mui/material/Link';
+import StarIcon from '@mui/icons-material/Star';
+import Tooltip from '@mui/material/Tooltip';
+
+# vitess
+
+<Box sx={{
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  marginBottom: 4,
+  borderRadius: 1,
+  padding: 2,
+  backgroundColor: 'rgba(0, 0, 0, 0.03)'
+}}>
+  {/* Author info */}
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <span>Author: Meroxa, Inc.</span>
+    <Tooltip title="Created by the Conduit team">
+      <img src='/img/conduit/conduit-ring.png' width='18' alt="Conduit team logo" />
+    </Tooltip>
+  </Box>
+
+  {/* Divider */}
+  <Box sx={{ borderLeft: '1px solid rgba(0, 0, 0, 0.12)', height: 24 }} />
+
+  {/* GitHub link */}
+  <Link
+    href="https://github.com/conduitio-labs/conduit-connector-vitess"
+    target="_blank"
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 0.5,
+      color: 'inherit',
+      textDecoration: 'none',
+      '&:hover': {
+        textDecoration: 'underline'
+      }
+    }}
+  >
+    <GitHubIcon sx={{ fontSize: '1.5rem' }} />
+  </Link>
+
+  {/* Stars */}
+  <Chip
+    icon={<StarIcon sx={{ fontSize: '1rem' }} />}
+    label="0"
+    size="small"
+    sx={{ height: 24 }}
+  />
+</Box>
+
+:::note Install from the registry
+
+```shell
+conduit connectors install vitess
+```
+
+Vitess is in the connector registry as a community connector. Upgrading from v0.1.x?
+Read the [v0.2.0 release post](/changelog/2026-12-21-connector-releases-vitess-postgres-http)
+first: some configurations and saved positions that v0.1.x accepted are refused at
+open with a coded error and need a change before the pipeline starts.
+
+:::
+
+## Latest release
+
+- [conduit-connector-vitess_0.2.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Darwin_arm64.tar.gz)
+- [conduit-connector-vitess_0.2.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-vitess_0.2.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Linux_arm64.tar.gz)
+- [conduit-connector-vitess_0.2.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Linux_i386.tar.gz)
+- [conduit-connector-vitess_0.2.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Linux_x86_64.tar.gz)
+- [conduit-connector-vitess_0.2.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Windows_arm64.tar.gz)
+- [conduit-connector-vitess_0.2.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Windows_i386.tar.gz)
+- [conduit-connector-vitess_0.2.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/conduit-connector-vitess_0.2.0_Windows_x86_64.tar.gz)
+- [vitess_v0.2.0_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_darwin_amd64.tar.gz)
+- [vitess_v0.2.0_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_darwin_amd64.tar.gz.sigstore.json)
+- [vitess_v0.2.0_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_darwin_arm64.tar.gz)
+- [vitess_v0.2.0_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_darwin_arm64.tar.gz.sigstore.json)
+- [vitess_v0.2.0_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_linux_amd64.tar.gz)
+- [vitess_v0.2.0_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_linux_amd64.tar.gz.sigstore.json)
+- [vitess_v0.2.0_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_linux_arm64.tar.gz)
+- [vitess_v0.2.0_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.0/vitess_v0.2.0_linux_arm64.tar.gz.sigstore.json)
+
+## Description
+
+The Vitess connector is one of Conduit plugins. It provides both, a source and a destination Vitess connector.
+
+
+## Source Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-source
+        type: source
+        plugin: "vitess"
+        name: example-source
+        settings:
+          # Address is an address pointed to a VTGate instance.
+          # Type: string
+          address: ""
+          # Keyspace specifies a VTGate keyspace.
+          # Type: string
+          keyspace: ""
+          # OrderingColumn is a name of a column that the connector will use for
+          # ordering rows.
+          # Type: string
+          orderingColumn: ""
+          # Table is a name of the table that the connector should write to or
+          # read from. Max length is 64, see Identifier Length Limits
+          # https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+          # Type: string
+          table: ""
+          # BatchSize is a size of rows batch.
+          # Type: int
+          batchSize: "1000"
+          # Columns is a comma separated list of column names that should be
+          # included in each Record's payload.
+          # Type: string
+          columns: ""
+          # KeyColumn is a column name that records should use for their Key
+          # fields. Max length is 64, see [MySQL Identifier Length Limits].
+          # [MySQL Identifier Length Limits]:
+          # https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+          # Type: string
+          keyColumn: ""
+          # MaxRetries is the number of reconnect retries the connector will
+          # make before giving up if a connection goes down.
+          # Type: int
+          maxRetries: "3"
+          # Password is a password of a VTGate user.
+          # Type: string
+          password: ""
+          # RetryTimeout is the time period that will be waited between retries.
+          # Type: duration
+          retryTimeout: "1s"
+          # Snapshot determines whether or not the connector will take a
+          # snapshot of the entire collection before starting CDC mode.
+          # Type: bool
+          snapshot: "true"
+          # SnapshotAllowReplicaLossWindow lets a snapshot run with a tabletType
+          # other than primary. It accepts a window in which changes can be
+          # lost: VTGate picks a random healthy tablet for every query, and a
+          # replica up to 30 seconds behind counts as healthy, so the GTID
+          # captured before the snapshot and the snapshot batches can come from
+          # tablets at different points in the binlog. Changes between them are
+          # neither in the snapshot nor replayed by change capture. Leave it
+          # false unless that is acceptable.
+          # Type: bool
+          snapshot.allowReplicaLossWindow: "false"
+          # TabletType is a tabletType.
+          # Type: string
+          tabletType: ""
+          # Username is a username of a VTGate user.
+          # Type: string
+          username: ""
+          # Maximum delay before an incomplete batch is read from the source. 0
+          # returns what is already queued without waiting.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets read from the source.
+          # Type: int
+          sdk.batch.size: "100"
+          # Specifies whether to use a schema context name. If set to false, no
+          # schema context name will be used, and schemas will be saved with the
+          # subject name specified in the connector (not safe because of name
+          # conflicts).
+          # Type: bool
+          sdk.schema.context.enabled: "true"
+          # Schema context name to be used. Used as a prefix for all schema
+          # subject names. If empty, defaults to the connector ID.
+          # Type: string
+          sdk.schema.context.name: ""
+          # Whether to extract and encode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # The subject of the key schema. If the record metadata contains the
+          # field "opencdc.collection" it is prepended to the subject name and
+          # separated with a dot.
+          # Type: string
+          sdk.schema.extract.key.subject: "key"
+          # Whether to extract and encode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+          # The subject of the payload schema. If the record metadata contains
+          # the field "opencdc.collection" it is prepended to the subject name
+          # and separated with a dot.
+          # Type: string
+          sdk.schema.extract.payload.subject: "payload"
+          # The type of the payload schema.
+          # Type: string
+          sdk.schema.extract.type: "avro"
+```
+
+## Destination Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-destination
+        type: destination
+        plugin: "vitess"
+        name: example-destination
+        settings:
+          # Address is an address pointed to a VTGate instance.
+          # Type: string
+          address: ""
+          # KeyColumn is a column name that is used to detect if the target
+          # table already contains the record. Max length is 64, see [MySQL
+          # Identifier Length Limits].
+          # [MySQL Identifier Length Limits]:
+          # https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+          # Type: string
+          keyColumn: ""
+          # Keyspace specifies a VTGate keyspace.
+          # Type: string
+          keyspace: ""
+          # Table is a name of the table that the connector should write to or
+          # read from. Max length is 64, see Identifier Length Limits
+          # https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+          # Type: string
+          table: ""
+          # MaxRetries is the number of reconnect retries the connector will
+          # make before giving up if a connection goes down.
+          # Type: int
+          maxRetries: "3"
+          # Password is a password of a VTGate user.
+          # Type: string
+          password: ""
+          # RetryTimeout is the time period that will be waited between retries.
+          # Type: duration
+          retryTimeout: "1s"
+          # TabletType is a tabletType.
+          # Type: string
+          tabletType: ""
+          # Username is a username of a VTGate user.
+          # Type: string
+          username: ""
+          # Maximum delay before an incomplete batch is written to the
+          # destination.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets written to the destination.
+          # Type: int
+          sdk.batch.size: "0"
+          # Allow bursts of at most X records (0 or less means that bursts are
+          # not limited). Only takes effect if a rate limit per second is set.
+          # Note that if `sdk.batch.size` is bigger than `sdk.rate.burst`, the
+          # effective batch size will be equal to `sdk.rate.burst`.
+          # Type: int
+          sdk.rate.burst: "0"
+          # Maximum number of records written per second (0 means no rate
+          # limit).
+          # Type: float
+          sdk.rate.perSecond: "0"
+          # The format of the output record. See the Conduit documentation for a
+          # full list of supported formats
+          # (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+          # Type: string
+          sdk.record.format: "opencdc/json"
+          # Options to configure the chosen output record format. Options are
+          # normally key=value pairs separated with comma (e.g.
+          # opt1=val2,opt2=val2), except for the `template` record format, where
+          # options are a Go template.
+          # Type: string
+          sdk.record.format.options: ""
+          # Whether to extract and decode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # Whether to extract and decode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+```
