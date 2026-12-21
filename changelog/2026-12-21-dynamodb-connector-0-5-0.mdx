@@ -40,7 +40,7 @@ The release is on GitHub only. It is not in the connector registry.
 wrote every float with `%f`, which cuts it to six decimal places without an error. `1e-7` was stored as `0`, and
 `0.1234567` as `0.123457`. A key field went through the same code, so a create keyed `1e-7` wrote the item with key `0`,
 and a delete keyed `1e-7` deleted the item with key `0`. Floats are now written exactly. NaN, infinities and values
-outside DynamoDB's number range (below `1E-130`, or at or above `1E+126`) are refused with
+outside DynamoDB's number range (a nonzero magnitude below `1E-130`, or a magnitude at or above `1E+126`) are refused with
 `dynamodb.destination.number_not_representable`. The error names the field path, not the value.
 
 Items written by v0.4.3 or earlier are not repaired. Re-sync them, and delete any items written under truncated keys.
@@ -53,7 +53,7 @@ to have the same shape.
 - Up to v0.4.3, with default settings, an update that **added** an attribute stopped the pipeline permanently with
   `avro: missing required field`. The record was never delivered and the position did not move, so it stopped again
   after every restart.
-- **If you run v0.4.3,** an update that **removed** an attribute silently dropped it from the before image. No error was
+- Up to v0.4.3, an update that **removed** an attribute silently dropped it from the before image. No error was
   raised.
 - v0.5.0 builds one payload schema that holds both images. An attribute present in only one image is optional, and it
   decodes as `null` in the other image, the same as a DynamoDB `NULL`. An Avro record has no "absent" value.
@@ -63,7 +63,7 @@ to have the same shape.
 - The workaround for that case is `sdk.schema.extract.payload.enabled: false`. It delivers such updates with both images
   complete and no payload schema.
 - A DynamoDB destination now writes a `null` field as a DynamoDB `NULL`. Up to v0.4.3 any `null` stopped it with
-  `unsupported attribute value type: <nil>`. It leaves out an attribute that the source lists in the
+  `unsupported attribute value type: <nil>`. It leaves out a null attribute that the source lists in the
   `dynamodb.after.absent` metadata, so an update that removes an attribute removes it in the destination, and a
   DynamoDB-to-DynamoDB pipeline keeps the two items equal.
 - If that metadata names an attribute that is missing from the payload (a processor renamed or dropped it without
@@ -91,7 +91,7 @@ to have the same shape.
 
 - Upgrade by installing v0.5.0. Downstream consumers that relied on numbers as strings set `numbers.asString: true`, or
   format the field in a processor.
-- Positions are unaffected. The snapshot restarts, and the CDC position is the stream sequence number. v0.4.3 resumes
+- Positions are unaffected. A snapshot interrupted by the upgrade restarts from the beginning, as in every version, and the CDC position is the stream sequence number. v0.4.3 resumes
   from v0.5.0 positions, because the key text is unchanged.
 - Rolling back to v0.4.3 brings back the advisories, the string numbers, the float truncation, and the update failures
   above. Items with sets fail again.
