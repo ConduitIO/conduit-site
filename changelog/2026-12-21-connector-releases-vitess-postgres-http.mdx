@@ -71,7 +71,10 @@ start the pipeline.
   made in that window are not delivered.** The source captures the executed GTID set, snapshots the table and then
   starts change capture from that GTID set. Rows inserted or updated while the pipeline was stopped arrive in the
   snapshot, and rows already at the destination arrive again. Rows deleted upstream before the snapshot stay at the
-  destination, because no delete is delivered for them. The snapshot needs `tabletType: primary`.
+  destination, because no delete is delivered for them. An update that changed a row's key leaves the old-key row the
+  same way, in a reset and in plain change capture
+  ([#187](https://github.com/conduitio-labs/conduit-connector-vitess/issues/187)). The snapshot needs
+  `tabletType: primary`.
 - **With `snapshot: false`, every change made while the pipeline was stopped is lost.** A change-capture-only source
   with no saved position starts at the GTID set executed when it opens, so the inserts, updates and deletes made since
   the stop are never delivered.
@@ -144,12 +147,13 @@ not change.
 - **Who was exposed:** a source in logical replication mode with all of these:
   - `sdk.schema.extract.payload.enabled: true` (off by default in this connector);
   - `logrepl.withAvroSchema: false`;
-  - `REPLICA IDENTITY FULL`, and an update in which a column's record value has a different Go type in the two images.
+  - `REPLICA IDENTITY FULL`, and an update in which a column's record value, or a bound of a range column, has a
+    different Go type in the two images.
 
   In this mode a column's record value follows the value, not only the column type. `text`, `varchar`, `char`, `uuid`,
   `json`, `jsonb` and `xml` are strings. A finite `timestamp`, `timestamptz` or `date` in years 0 to 9999 is a
-  timestamp; `infinity`, `-infinity` and other years are text. A finite `numeric` is a decimal; `NaN`, `Infinity` and
-  `-Infinity` are text. NULL has no type.
+  timestamp; `infinity`, `-infinity` and other years are text. A bound of a `tsrange`, `tstzrange` or `daterange`
+  follows the same rule. A finite `numeric` is a decimal; `NaN`, `Infinity` and `-Infinity` are text. NULL has no type.
 
   In the default mode the connector attaches its own table-wide schema, so the SDK's inference never ran. The Debezium
   mode refuses `sdk.schema.extract.payload.enabled: true` with `debezium.config_invalid`, so it was never exposed.
@@ -157,9 +161,12 @@ not change.
   - **Data changed silently, with no read failure.** A finite `timestamp`, `timestamptz` or `date` updated to
     `infinity`, `-infinity` or a year outside 0 to 9999: the old value in `Before` arrived as RFC 3339 text instead of a
     timestamp. A finite `numeric` updated to `NaN`, `Infinity` or `-Infinity`: the old value in `Before` arrived as
-    rational text such as `"3/2"` instead of a decimal.
+    rational text such as `"3/2"` instead of a decimal. A bound of a `tsrange`, `tstzrange` or `daterange` changed from
+    finite to `infinity`, `-infinity` or a year outside 0 to 9999: the old bound in `Before` arrived as RFC 3339 text.
+    A common trigger is reopening a validity period with `tstzrange(lower(valid), 'infinity')`.
   - **Who must check their data:** exposed sources with such columns. Look for update records whose `After` holds one
-    of those values: the same field in `Before` is text. Parse it back as a timestamp or a fraction, or re-sync the row.
+    of those values, or a range with such a bound: the same field or bound in `Before` is text. Parse it back as a
+    timestamp or a fraction, or re-sync the row.
   - **Reads failed.** A column whose record value is not a string (an integer, float, boolean, `bytea`, array,
     in-range timestamp or finite `numeric`) set from a value to NULL failed the read (`avro: unknown union type long`);
     for a finite `numeric` the encoder panicked instead. NULL set to a value failed for every type except a finite
