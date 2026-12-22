@@ -1,0 +1,216 @@
+version: "1.0"
+specification:
+  name: bento
+  summary: Run a Bento input or output as a Conduit source or destination (preview).
+  description: |-
+    **Preview. Not registered, not supported, not part of a Conduit release.**
+
+    Runs one [Bento](https://github.com/warpstreamlabs/bento) component as a
+    Conduit connector: an input as a source, an output as a destination. Only
+    components in the connector's admission manifest run; everything else is
+    refused when the connector is configured, with a coded error. Records are
+    acknowledged upstream only after Conduit has acknowledged them.
+
+    Admitted in this preview: input `file` (replays from the start on every
+    restart) and output `file` (fsynced before it reports a write). Config
+    values are static: Bloblang, interpolation, processors and Bento batching
+    are refused.
+  version: v0.1.0
+  author: Meroxa, Inc.
+  source:
+    parameters:
+      - name: input.type
+        description: |-
+          Type is the Bento input type, such as "file". Only inputs in the
+          admission manifest run; any other type is refused when the connector is
+          configured, with a coded error that says why.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: acceptIdentityChange
+        description: |-
+          AcceptIdentityChange is the identity hash the connector printed when it
+          refused to start because the input's identity (type and the fields that
+          name the stream, such as the file paths) differs from the one stored in
+          the position. Setting it to that hash accepts the new identity once.
+          Leave it empty otherwise.
+        type: string
+        default: ""
+        validations: []
+      - name: input.config
+        description: |-
+          Config is the input's own configuration as a YAML mapping: the fields
+          that go under the input type in a Bento config, without the type as a
+          wrapper key. Values are static: Bloblang, interpolation functions
+          (`${! ... }`), processors and batch policies are refused.
+        type: string
+        default: ""
+        validations: []
+      - name: maxPending
+        description: |-
+          MaxPending bounds the records that were read from the input and are not
+          yet acknowledged upstream. When it is reached the source stops reading
+          until Conduit acknowledges more. It must be at least the sdk.batch.size
+          the pipeline uses, or the source stalls.
+        type: int
+        default: "1024"
+        validations:
+          - type: greater-than
+            value: "0"
+      - name: shutdownGrace
+        description: |-
+          ShutdownGrace is how long teardown waits for the Bento input to close
+          after every open batch was handed back unacknowledged.
+        type: duration
+        default: 30s
+        validations: []
+      - name: sdk.batch.delay
+        description: |-
+          Maximum delay before an incomplete batch is read from the source. 0
+          returns what is already queued without waiting.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets read from the source.
+        type: int
+        default: "100"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.schema.context.enabled
+        description: |-
+          Specifies whether to use a schema context name. If set to false, no schema context name will
+          be used, and schemas will be saved with the subject name specified in the connector
+          (not safe because of name conflicts).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.context.name
+        description: |-
+          Schema context name to be used. Used as a prefix for all schema subject names.
+          If empty, defaults to the connector ID.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and encode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.key.subject
+        description: |-
+          The subject of the key schema. If the record metadata contains the field
+          "opencdc.collection" it is prepended to the subject name and separated
+          with a dot.
+        type: string
+        default: key
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and encode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.subject
+        description: |-
+          The subject of the payload schema. If the record metadata contains the
+          field "opencdc.collection" it is prepended to the subject name and
+          separated with a dot.
+        type: string
+        default: payload
+        validations: []
+      - name: sdk.schema.extract.type
+        description: The type of the payload schema.
+        type: string
+        default: avro
+        validations:
+          - type: inclusion
+            value: avro
+  destination:
+    parameters:
+      - name: output.type
+        description: |-
+          Type is the Bento output type, such as "file". Only outputs in the
+          admission manifest run.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: output.config
+        description: |-
+          Config is the output's own configuration as a YAML mapping, see
+          input.config. Values are static.
+        type: string
+        default: ""
+        validations: []
+      - name: shutdownGrace
+        description: ShutdownGrace is how long teardown waits for the Bento output to close.
+        type: duration
+        default: 30s
+        validations: []
+      - name: writeTimeout
+        description: |-
+          WriteTimeout is how long one write may wait for the output to report
+          success or failure. When it passes the write fails and the pipeline stops;
+          a record may still be written late, which can duplicate it after a retry.
+        type: duration
+        default: 60s
+        validations: []
+      - name: sdk.batch.delay
+        description: Maximum delay before an incomplete batch is written to the destination.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets written to the destination.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.burst
+        description: |-
+          Allow bursts of at most X records (0 or less means that bursts are not
+          limited). Only takes effect if a rate limit per second is set. Note that
+          if `sdk.batch.size` is bigger than `sdk.rate.burst`, the effective batch
+          size will be equal to `sdk.rate.burst`.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.perSecond
+        description: Maximum number of records written per second (0 means no rate limit).
+        type: float
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.record.format
+        description: |-
+          The format of the output record. See the Conduit documentation for a full
+          list of supported formats (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+        type: string
+        default: opencdc/json
+        validations: []
+      - name: sdk.record.format.options
+        description: |-
+          Options to configure the chosen output record format. Options are normally
+          key=value pairs separated with comma (e.g. opt1=val2,opt2=val2), except
+          for the `template` record format, where options are a Go template.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and decode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and decode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []

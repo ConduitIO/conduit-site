@@ -1,14 +1,22 @@
-:::note Install from the registry
+:::danger Do not use v0.2.1 on tables with a composite or non-unique key
 
-```shell
-conduit connectors install vitess
-```
+v0.2.1 has a known data-loss bug. The source keys records, and pages its snapshot, by one
+column, and the destination deletes and upserts by one column, but neither checks that the
+column identifies one row. On a table with a composite primary key, a change to a key
+column other than the first is not split into a delete and a create, and a destination
+delete keyed `{"a":1}` on an `(a, b)` table removes every row with `a = 1`. A snapshot
+ordered by a non-unique column can skip rows. v0.2.0 has the same bug.
 
-Vitess is in the connector registry as a community connector. `tabletType` defaults to
-`primary` from v0.2.0, whatever the parameter table below says for v0.2.0. Upgrading
-from v0.1.x? Read the [v0.2.0 release post](/changelog/2026-12-21-connector-releases-vitess-postgres-http)
-first: some configurations and saved positions that v0.1.x accepted are refused at
-open, and a position reset with `snapshot: false` loses the changes made while the
-pipeline was stopped.
+v0.2.2 refuses such tables at open with a coded error
+([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200), not yet
+released). **v0.2.2 is the version to use.** v0.2.0 does not work as a plugin under
+Conduit at all, and the connector registry still serves v0.2.0, so do not install Vitess
+from the registry until v0.2.2 is in it.
+
+Upgrading from v0.1.x? Read the [v0.2.0 release post](/changelog/2026-12-21-connector-releases-vitess-postgres-http)
+first: some configurations and saved positions that v0.1.x accepted are refused at open,
+and a position reset with `snapshot: false` loses the changes made while the pipeline
+was stopped. `tabletType` defaults to `primary` from v0.2.0, whatever the parameter table
+below says for v0.2.0.
 
 :::

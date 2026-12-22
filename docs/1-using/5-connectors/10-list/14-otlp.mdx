@@ -1,0 +1,237 @@
+---
+IMPORTANT: This file was generated using src/connectorgen/main.go. DO NOT EDIT.
+
+title: "otlp"
+description: "OpenTelemetry (OTLP) logs receiver for Conduit."
+---
+
+import ReactDiffViewer from 'react-diff-viewer';
+import Chip from '@mui/material/Chip';
+import Box from "@mui/system/Box";
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import IconButton from '@mui/material/IconButton';
+import Stack from '@mui/material/Stack';
+import Link from '@mui/material/Link';
+import StarIcon from '@mui/icons-material/Star';
+import Tooltip from '@mui/material/Tooltip';
+
+# otlp
+
+<Box sx={{
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  marginBottom: 4,
+  borderRadius: 1,
+  padding: 2,
+  backgroundColor: 'rgba(0, 0, 0, 0.03)'
+}}>
+  {/* Author info */}
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <span>Author: Meroxa, Inc.</span>
+    <Tooltip title="Created by the Conduit team">
+      <img src='/img/conduit/conduit-ring.png' width='18' alt="Conduit team logo" />
+    </Tooltip>
+  </Box>
+
+  {/* Divider */}
+  <Box sx={{ borderLeft: '1px solid rgba(0, 0, 0, 0.12)', height: 24 }} />
+
+  {/* GitHub link */}
+  <Link
+    href="https://github.com/ConduitIO/conduit-connector-otlp"
+    target="_blank"
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 0.5,
+      color: 'inherit',
+      textDecoration: 'none',
+      '&:hover': {
+        textDecoration: 'underline'
+      }
+    }}
+  >
+    <GitHubIcon sx={{ fontSize: '1.5rem' }} />
+  </Link>
+
+  {/* Stars */}
+  <Chip
+    icon={<StarIcon sx={{ fontSize: '1rem' }} />}
+    label="0"
+    size="small"
+    sx={{ height: 24 }}
+  />
+</Box>
+
+## Latest release
+
+- [conduit-connector-otlp_0.1.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Darwin_arm64.tar.gz)
+- [conduit-connector-otlp_0.1.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-otlp_0.1.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Linux_arm64.tar.gz)
+- [conduit-connector-otlp_0.1.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Linux_i386.tar.gz)
+- [conduit-connector-otlp_0.1.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Linux_x86_64.tar.gz)
+- [conduit-connector-otlp_0.1.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Windows_arm64.tar.gz)
+- [conduit-connector-otlp_0.1.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Windows_i386.tar.gz)
+- [conduit-connector-otlp_0.1.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/conduit-connector-otlp_0.1.0_Windows_x86_64.tar.gz)
+- [otlp_v0.1.0_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_darwin_amd64.tar.gz)
+- [otlp_v0.1.0_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_darwin_amd64.tar.gz.sigstore.json)
+- [otlp_v0.1.0_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_darwin_arm64.tar.gz)
+- [otlp_v0.1.0_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_darwin_arm64.tar.gz.sigstore.json)
+- [otlp_v0.1.0_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_linux_amd64.tar.gz)
+- [otlp_v0.1.0_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_linux_amd64.tar.gz.sigstore.json)
+- [otlp_v0.1.0_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_linux_arm64.tar.gz)
+- [otlp_v0.1.0_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-otlp/releases/download/v0.1.0/otlp_v0.1.0_linux_arm64.tar.gz.sigstore.json)
+
+## Description
+
+Receives OTLP logs over gRPC and HTTP and answers each export only after Conduit
+has acknowledged every record in it, so the sender's queue and retry
+window cover a Conduit outage. One record per LogRecord, with its resource
+and scope.
+
+## Source Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-source
+        type: source
+        plugin: "otlp"
+        name: example-source
+        settings:
+          # SenderProfile declares what sends to this receiver:
+          # `collector-persistent-queue` (an OpenTelemetry Collector whose
+          # sending_queue has storage, admitted), `collector-memory-queue` or
+          # `sdk` (refused unless sender.allowVolatileQueue is set: they lose
+          # undelivered data on restart).
+          # Type: string
+          sender.profile: ""
+          # AckTimeout is how long an export waits for its records to be
+          # acknowledged before it is answered UNAVAILABLE (the records stay in
+          # flight; the sender's retry may duplicate them). Zero takes half of
+          # sender.exportTimeout.
+          # Type: duration
+          ackTimeout: ""
+          # Address is the gRPC listen address (host:port). OTLP/gRPC uses 4317.
+          # Type: string
+          address: "127.0.0.1:4317"
+          # AllowUnauthenticated accepts requests without a token. Only on a
+          # loopback address.
+          # Type: bool
+          allowUnauthenticated: ""
+          # AuthBearerTokens are the accepted bearer tokens (`authorization:
+          # Bearer <token>`). Several allow rotation. Required unless
+          # allowUnauthenticated is set on a loopback address. A request without
+          # a valid token is answered UNAVAILABLE, not UNAUTHENTICATED, because
+          # a Collector drops data on UNAUTHENTICATED.
+          # Type: string
+          auth.bearer.tokens: ""
+          # HTTPAddress is the OTLP/HTTP listen address (host:port; POST
+          # /v1/logs, protobuf or OTLP/JSON, gzip or not). OTLP/HTTP uses 4318.
+          # `none` turns HTTP intake off.
+          # Type: string
+          http.address: "127.0.0.1:4318"
+          # MaxConcurrentStreams bounds the requests read at once, and so memory
+          # (about 4.5 times the request size each).
+          # Type: int
+          maxConcurrentStreams: "4"
+          # MaxPendingBytes bounds the payload bytes waiting for acknowledgment.
+          # Type: int
+          maxPendingBytes: "536870912"
+          # MaxPendingRecords bounds the records waiting for acknowledgment. A
+          # request that does not fit is answered UNAVAILABLE.
+          # Type: int
+          maxPendingRecords: "100000"
+          # MaxRequestBytes is the largest request accepted (decompressed). A
+          # larger one is answered UNAVAILABLE with otlp.request_too_large; the
+          # sender keeps it and retries, so raising this within the sender's
+          # retry window loses nothing.
+          # Type: int
+          maxRequestBytes: "67108864"
+          # MaxRequestHardCap is the gRPC library's limit, at least
+          # maxRequestBytes. A request over it is refused by the library before
+          # the receiver sees it; the sender drops it, and the source stops with
+          # otlp.request_over_hard_cap.
+          # Type: int
+          maxRequestHardCap: "268435456"
+          # MinSenderRetryWindow is the shortest retry window accepted (floor
+          # 15m).
+          # Type: duration
+          minSenderRetryWindow: "1h"
+          # PayloadFormat is how each record's payload encodes its LogRecord
+          # with its resource and scope: `otlp-json` (exact by the OTLP/JSON
+          # rules) or `otlp-proto`. A record with a string that is not valid
+          # UTF-8 is always `otlp-proto` (metadata otlp.invalid_utf8).
+          # Type: string
+          payload.format: "otlp-json"
+          # SenderAllowVolatileQueue admits a sender that keeps undelivered data
+          # in memory (collector-memory-queue, sdk). That data is lost when the
+          # sender restarts or gives up.
+          # Type: bool
+          sender.allowVolatileQueue: ""
+          # SenderExportTimeout is the sender's exporter timeout (the
+          # Collector's `timeout`, 5s by default). ackTimeout must be below it.
+          # Type: duration
+          sender.exportTimeout: "5s"
+          # SenderRetryWindow is the Collector's
+          # retry_on_failure.max_elapsed_time: a duration, or `unlimited` for
+          # max_elapsed_time: 0 (retry forever). The Collector deletes a queued
+          # item when it runs out, persistent queue or not, so it must be
+          # `unlimited` or at least minSenderRetryWindow. `0` is refused. Its
+          # default, 5m, is refused.
+          # Type: string
+          sender.retryWindow: ""
+          # TLSCertFile and TLSKeyFile enable TLS (both or neither).
+          # Type: string
+          tls.certFile: ""
+          # TLSKeyFile is the TLS private key file.
+          # Type: string
+          tls.keyFile: ""
+          # Maximum delay before an incomplete batch is read from the source. 0
+          # returns what is already queued without waiting.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets read from the source.
+          # Type: int
+          sdk.batch.size: "100"
+          # Specifies whether to use a schema context name. If set to false, no
+          # schema context name will be used, and schemas will be saved with the
+          # subject name specified in the connector (not safe because of name
+          # conflicts).
+          # Type: bool
+          sdk.schema.context.enabled: "true"
+          # Schema context name to be used. Used as a prefix for all schema
+          # subject names. If empty, defaults to the connector ID.
+          # Type: string
+          sdk.schema.context.name: ""
+          # Whether to extract and encode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # The subject of the key schema. If the record metadata contains the
+          # field "opencdc.collection" it is prepended to the subject name and
+          # separated with a dot.
+          # Type: string
+          sdk.schema.extract.key.subject: "key"
+          # Whether to extract and encode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+          # The subject of the payload schema. If the record metadata contains
+          # the field "opencdc.collection" it is prepended to the subject name
+          # and separated with a dot.
+          # Type: string
+          sdk.schema.extract.payload.subject: "payload"
+          # The type of the payload schema.
+          # Type: string
+          sdk.schema.extract.type: "avro"
+```
+
+## Destination Parameters
+
+Connector otlp does not implement a destination.
+

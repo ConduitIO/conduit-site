@@ -1,0 +1,256 @@
+---
+slug: '2026-12-21-connector-releases-sdk-0-18-5'
+title: 'Connector releases: Postgres v0.28.4, MySQL v0.7.2, Vitess v0.2.1, OTLP v0.1.0 and the SDK v0.18.5 rebuilds'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, s3, clickhouse, elasticsearch, pgvector, nats, otlp, bento, snowflake, dynamodb, pulsar, rabbitmq, salesforce, sdk]
+---
+
+Connector SDK v0.18.5 is out, and sixteen connector releases follow it. **Vitess v0.2.1 has a known data-loss bug on
+tables with a composite or non-unique key; do not use it. v0.2.2 is the version to use.** Postgres v0.28.4 and MySQL
+v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
+create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
+turns TLS back on for `insecureSkipVerify: true`. OTLP v0.1.0 is a new connector, and Bento v0.1.0 is a new preview
+connector that is not in the registry. The rest are rebuilds on SDK v0.18.5 that change what happens when a pipeline
+stops.
+
+<!--truncate-->
+
+### Connector SDK v0.18.5
+
+[v0.18.5](https://github.com/ConduitIO/conduit-connector-sdk/releases/tag/v0.18.5)
+
+**What changed**
+- **In passthrough mode, a source's `Read` or `ReadN` no longer runs at the same time as its `Teardown`**
+  ([#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)). With `sdk.batch.size: 0` and
+  `sdk.batch.delay: 0`, the SDK calls the connector's read directly. Up to v0.18.4 it waited one minute for a read that
+  ignored cancellation and then called the connector's `Teardown` beside it. `Teardown` now cancels the read, waits up
+  to 30 seconds, and fails with `sdk.source.reader_not_stopped` without calling the connector's `Teardown` if the read
+  is still running. Records such a read returns afterwards are not acknowledged and are read again after a restart.
+  This is the contract v0.18.4 introduced for read-ahead batching, now on both paths.
+- `Run` returns `sdk.source.reader_not_stopped` instead of `forceful teardown` in that case.
+
+**Known issue.** The connector's `Teardown` can still run while an `Ack` call is stuck
+([#455](https://github.com/ConduitIO/conduit-connector-sdk/issues/455)). Records can be read again; nothing is lost.
+
+Every connector below except pgvector, which has no source, gets this contract. A normal stop does not change for a
+source whose read returns when its context ends.
+
+### Vitess v0.2.1
+
+[v0.2.1](https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.1) ·
+[Connector page](/docs/using/connectors/list/vitess)
+
+:::danger Known data-loss bug: use v0.2.2
+
+v0.2.1 loses data on tables whose key is composite or not unique. The source keys records, and pages its snapshot, by
+one column, and the destination deletes and upserts by one column, but neither checks that the column identifies one
+row. On a table with a composite primary key, a change to a key column other than the first is not split into a delete
+and a create, and a destination delete keyed `{"a":1}` on an `(a, b)` table removes every row with `a = 1`. A snapshot
+ordered by a non-unique column can skip rows. v0.2.0 and v0.1.x have the same bug.
+
+v0.2.2 refuses such tables at open with a coded error
+([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200), not yet released). **v0.2.2 is the
+version to use; v0.2.1 is not recommended.** The connector registry serves v0.2.0, which does not work as a plugin
+(below), so do not install Vitess from the registry until v0.2.2 is in it.
+
+:::
+
+**What changed**
+- **v0.2.0 did not work as a plugin under Conduit** ([#197](https://github.com/conduitio-labs/conduit-connector-vitess/pull/197)).
+  A Vitess library replaces the process-wide gRPC codec, so v0.2.0's source could not send a record and its
+  destination could not receive one. v0.2.1 installs a codec that handles the connector protocol's messages.
+- **A restart before the first acknowledgement no longer starts from the present**
+  ([#189](https://github.com/conduitio-labs/conduit-connector-vitess/pull/189)). The source refuses it with
+  `vitess.source.start_position_lost` (path `snapshot`). This also refuses a restart after a first start that failed,
+  and an idle restart; to continue, delete the source connector and create it again.
+- **An update that changes the key column is a delete of the old key, then a create of the new key**
+  ([#188](https://github.com/conduitio-labs/conduit-connector-vitess/pull/188)), instead of one `update` keyed by the
+  new key. This covers the configured key column only; it is the composite-key case above that v0.2.1 still gets
+  wrong.
+- New code `vitess.source.key_column_missing` (path `keyColumn`): an update has no value for the key column, so the
+  source cannot tell whether the key changed. Check that the binary log row image is `FULL`.
+
+**Upgrade steps**
+- Wait for v0.2.2. If you run v0.2.0, the release notes' "Upgrading from v0.2.0" section still applies when you move
+  to v0.2.2: a pipeline that first started on v0.2.0 is refused with `vitess.source.start_position_lost`, and a
+  pipeline writing to the Vitess destination must check its upstream source's start setting.
+
+### Postgres v0.28.2, v0.28.3, v0.28.4
+
+[v0.28.2](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.2) ·
+[v0.28.3](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.3) ·
+[v0.28.4](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.4) ·
+[Connector page](/docs/using/connectors/list/postgres)
+
+**Breaking or behaviour changes (v0.28.4).** An `UPDATE` that changes a primary key column, of a single-column or a
+composite key, is now two records: a `delete` of the old key, then a `create` of the new key
+([#553](https://github.com/ConduitIO/conduit-connector-postgres/issues/553)). Up to v0.28.3 it was one `update` keyed by
+the new key, with the old key only in `postgres.key.old`, which only the Postgres destination reads. Every other
+destination kept the row under the old key.
+- **Destinations other than the Postgres destination** now remove the old row. Rows left behind by earlier key changes
+  stay. **A plain re-snapshot does not remove them**, because a snapshot emits no delete for a key that no longer
+  exists. Delete every destination row whose key is not in the source table, or empty the destination and
+  re-snapshot into it.
+- **Consumers that read `postgres.key.old`** get a `delete` for the old key instead. Change them.
+- **The Postgres destination** needs nothing. When a batch ends between the delete and the create, which always
+  happens with `sdk.batch.size: 1`, a reader of the destination table sees the row missing until the next batch
+  commits. v0.28.3 wrote both in one transaction.
+- **Debezium mode** is unchanged.
+- New code `postgres.source.key_change_resume_mismatch`: the pipeline restarted from the delete of a key change and the
+  slot delivered a different change first, so the slot is not the one the position came from. Check the database and
+  slot, or re-snapshot.
+
+**What changed**
+- v0.28.2 takes SDK v0.18.4 and v0.28.3 takes SDK v0.18.5. The source code does not change; tests run the source's
+  `Teardown` through the SDK's middleware against a live server. The v0.28.2 notes' "Known gap" about a passthrough
+  `ReadN` is closed by v0.28.3.
+- The position format version stays 7. A delete from a key change carries the new field `key_change_delete`.
+
+**Upgrade steps**
+- Rolling back from v0.28.4 to v0.28.2 or v0.28.3 gives duplicates, never a gap.
+- Conduit v0.23 still bundles v0.26.0 as its built-in Postgres connector. To get these releases, install the
+  standalone plugin.
+
+### MySQL v0.7.2
+
+[v0.7.2](https://github.com/ConduitIO/conduit-connector-mysql/releases/tag/v0.7.2) ·
+[Connector page](/docs/using/connectors/list/mysql)
+
+**Breaking or behaviour changes.** A CDC update that changes a row's key is now a `delete` of the old key, then a
+`create` of the new key ([#282](https://github.com/ConduitIO/conduit-connector-mysql/issues/282)). It was one `update`
+keyed by the new key, so destinations that upsert by key kept the old row. Consumers that branch on the operation see a
+delete and a create. Updates that keep the key are unchanged.
+
+**What changed**
+- Positions gain an additive `key_change_delete` field. Rolling back to v0.7.1 is safe: it delivers the row again and
+  skips nothing.
+- New codes: `mysql.cdc.key_column_missing` (a key column was dropped or renamed while the source ran; it used to
+  surface as `mysql.cdc.stream_lost`) and `mysql.cdc.key_change_resume_mismatch`.
+- SDK v0.18.5. A stop during the snapshot no longer logs a teardown error, database connections are always closed on
+  stop, and a stop during a change event no longer reports `failed to stop canal`.
+
+**Known issues**
+- [#284](https://github.com/ConduitIO/conduit-connector-mysql/issues/284): a graceful stop can store the position of a
+  key change's delete. A restart delivers the create, but if the table's key definition changes before that restart,
+  the source halts with `mysql.cdc.key_change_resume_mismatch`, and the only recovery is a position reset and a full
+  re-snapshot.
+- [#285](https://github.com/ConduitIO/conduit-connector-mysql/issues/285): a stop while MySQL does not answer the binlog
+  connect can end in `sdk.source.reader_not_stopped` after 30 seconds. No records are lost.
+
+### S3 v0.18.1, v0.18.2
+
+[v0.18.1](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.18.1) ·
+[v0.18.2](https://github.com/ConduitIO/conduit-connector-s3/releases/tag/v0.18.2) ·
+[Connector page](/docs/using/connectors/list/s3)
+
+**What changed**
+- v0.18.1 takes SDK v0.18.4 and fixes two places where the source could hold up or outlive `Teardown`: in notification
+  mode, the SQS visibility extender used a context that never ended, so a hung call kept `Teardown` from returning; in
+  listing mode, `Stop` did not wait for the poll goroutine.
+- v0.18.2 takes SDK v0.18.5. The source keeps passthrough as its default, so it now gets the 30-second contract above.
+  No change to positions, records or configuration; the destination is not affected.
+
+**Upgrade steps**
+- None. Conduit v0.23 still bundles v0.15.0 as its built-in S3 connector.
+
+### Salesforce v0.5.5
+
+[v0.5.5](https://github.com/conduitio-labs/conduit-connector-salesforce/releases/tag/v0.5.5)
+
+**Breaking or behaviour changes.**
+- **`insecureSkipVerify: true` used to switch TLS off**, so the gRPC connection, the token and the records went
+  unencrypted. TLS with certificate verification is now the default. `tlsSkipVerify: true` keeps TLS and skips
+  certificate verification; `insecurePlaintext: true` turns TLS off, for local test servers only. `insecureSkipVerify`
+  now behaves as `tlsSkipVerify` and logs a deprecation warning, so a pipeline that used it to reach a plaintext test
+  server fails the handshake until you set `insecurePlaintext`. Setting `insecurePlaintext` with either of the others
+  fails validation.
+
+**What changed**
+- A subscription recovery in the middle of a batch of events (for example after an expired token) could skip the rest
+  of the batch. The source now resumes after the last event it delivered, so the worst case is a duplicate.
+- A stop while the source waited to hand an event to the engine could leave a goroutine behind or panic, and a failed
+  start leaked the gRPC connection. Config validation now runs the shared OAuth URL and `host:port` checks.
+- SDK v0.18.5 (was v0.14.1). Passthrough stays the default. If you enable batching, set both `sdk.batch.size` and
+  `sdk.batch.delay`: a size without a delay waits for a full batch.
+
+### OTLP v0.1.0
+
+[v0.1.0](https://github.com/ConduitIO/conduit-connector-otlp/releases/tag/v0.1.0) ·
+[Connector page](/docs/using/connectors/list/otlp)
+
+First release. The source receives OpenTelemetry logs over gRPC and HTTP, one record per LogRecord. It answers each
+export only after Conduit has acknowledged every record in it, so the sender's queue and retry window cover a Conduit
+outage. A failed open (the gRPC address already in use) no longer leaves the HTTP intake listening. It is not in the
+connector registry; install it from the release assets.
+
+### Bento v0.1.0 (preview)
+
+[v0.1.0](https://github.com/ConduitIO/conduit-connector-bento/releases/tag/v0.1.0) ·
+[Connector page](/docs/using/connectors/list/bento)
+
+First release. The connector runs one [Bento](https://github.com/warpstreamlabs/bento) input or output as a Conduit
+source or destination. **It is a preview:** not in the connector registry, not supported, and not part of a Conduit
+release. Install it from the release assets. The source batches by default (`sdk.batch.size: 100`).
+
+### ClickHouse v0.2.1
+
+[v0.2.1](https://github.com/ConduitIO/conduit-connector-clickhouse/releases/tag/v0.2.1) ·
+[Connector page](/docs/using/connectors/list/clickhouse)
+
+**What changed**
+- The source's `Open` now stops when the pipeline stops. The connection was opened without a context, so a server that
+  accepted TCP and did not answer the handshake held `Open` for the 30-second dial timeout, and SDK v0.18.5 would then
+  skip the connector's `Teardown`. Nothing had been read at that point, so no record is acknowledged or skipped
+  differently.
+- SDK v0.18.1 to v0.18.5 and `conduit-commons` v0.12.1 to v0.14.0.
+
+### Elasticsearch v0.8.1
+
+[v0.8.1](https://github.com/ConduitIO/conduit-connector-elasticsearch/releases/tag/v0.8.1) ·
+[Connector page](/docs/using/connectors/list/elasticsearch)
+
+**What changed**
+- Stopping a pipeline during a source search with `retries: 0` (the default) no longer fails the source with
+  `elasticsearch.source.search_failed`.
+- SDK v0.18.5 (was v0.18.1) and `conduit-commons` v0.14.0. The source reads ahead by default, so only a pipeline that
+  sets both batch settings to 0 sees a change on stop.
+
+### NATS JetStream v0.4.1
+
+[v0.4.1](https://github.com/ConduitIO/conduit-connector-nats-jetstream/releases/tag/v0.4.1) ·
+[Connector page](/docs/using/connectors/list/nats)
+
+**What changed**
+- The source stops promptly when `Teardown` arrives while `Open` is still connecting to NATS (up to 2 seconds per
+  server) or waiting for the advisory subscriptions (up to 10 seconds).
+- SDK v0.18.5. A test checks that records read but not acknowledged are delivered again after a restart.
+
+### Snowflake v0.4.2, DynamoDB v0.5.1, Pulsar v0.1.3, RabbitMQ v0.4.3
+
+[Snowflake v0.4.2](https://github.com/conduitio-labs/conduit-connector-snowflake/releases/tag/v0.4.2) ·
+[DynamoDB v0.5.1](https://github.com/conduitio-labs/conduit-connector-dynamodb/releases/tag/v0.5.1) ·
+[Pulsar v0.1.3](https://github.com/conduitio-labs/conduit-connector-pulsar/releases/tag/v0.1.3) ·
+[RabbitMQ v0.4.3](https://github.com/conduitio-labs/conduit-connector-rabbitmq/releases/tag/v0.4.3)
+
+All four move to SDK v0.18.5 (DynamoDB from v0.14.1) and keep passthrough as the default on purpose: `sdk.batch.size`
+and `sdk.batch.delay` default to `0`, where SDK v0.18 would otherwise read 100 records ahead. A stop now fails with
+`sdk.source.reader_not_stopped` after 30 seconds if a read has not returned, instead of tearing the connector down
+beside it after a minute.
+- **Snowflake:** the source no longer leaks a session when it fails to open, and `Teardown` after a cancelled read no
+  longer reports `sql: connection is already closed`. Building needs Go 1.26.11.
+- **DynamoDB:** a stop while the source waits for a newly enabled stream no longer waits out the poll sleep, and a data
+  race while shards were still adding records is fixed.
+- **Pulsar:** `Open` returns promptly when the pipeline stops while the broker is unreachable. A source without
+  `subscriptionName` failed at start with `subscription name is required for consumer`; it now gets a new subscription
+  name on its first run. Pulsar redelivers unacknowledged messages.
+- **RabbitMQ:** `Open` returns promptly when the pipeline stops while the broker is unreachable. RabbitMQ requeues and
+  redelivers unacknowledged deliveries.
+
+### pgvector v0.2.1
+
+[v0.2.1](https://github.com/ConduitIO/conduit-connector-pgvector/releases/tag/v0.2.1) ·
+[Connector page](/docs/using/connectors/list/pgvector)
+
+Dependency release: SDK v0.18.2 to v0.18.5, `conduit-commons` v0.14.0 and `grpc` v1.86.0. The connector is a
+destination only, so the SDK's source changes do not apply. No change to behaviour, options or error codes.
