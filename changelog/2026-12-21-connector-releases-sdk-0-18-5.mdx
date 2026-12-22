@@ -7,8 +7,8 @@ tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, 
 ---
 
 Twenty-eight connector releases came out on December 21, on connector SDK v0.18.4 or v0.18.5. **Vitess v0.2.1 has a
-known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2, released December 22, fixes it
-and is the version to use, but it is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (see the Vitess section).**
+known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2, a follow-up release on December 22,
+fixes it and is the version to use, but it is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (see the Vitess section).**
 **Kinesis v0.3.0 has known data-loss gaps; none is fixed in a release yet.** Postgres v0.28.4 and MySQL
 v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
 create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
@@ -54,9 +54,10 @@ row. On a table with a composite primary key, a change to a key column other tha
 and a create, and a destination delete keyed `{"a":1}` on an `(a, b)` table removes every row with `a = 1`. A snapshot
 ordered by a non-unique column can skip rows. v0.2.0 and v0.1.x have the same bug.
 
-v0.2.2 ([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200)), released December 22, fixes it by
-refusing such tables at open. **v0.2.2 is the version to use; v0.2.1 is not recommended.** The connector registry serves
-v0.2.0, which does not work as a plugin (below), so do not install Vitess from the registry until v0.2.2 is in it.
+v0.2.2 ([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200)), a follow-up release published on
+December 22 (04:54 UTC), fixes it by refusing such tables at open. **v0.2.2 is the version to use; v0.2.1 is not
+recommended.** The connector registry serves v0.2.2, and also v0.2.0, which does not work as a plugin (below). Install
+or pin v0.2.2: `conduit connectors install vitess@0.2.2`, and `standalone:vitess@v0.2.2` in a pipeline.
 
 v0.2.2 fixes the composite-key loss but is still exposed to
 [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet), and so are v0.2.1 and v0.2.0; #200
@@ -101,7 +102,7 @@ or `vitess.source.key_uniqueness_unknown`, and the destination with `vitess.dest
 [#199](https://github.com/conduitio-labs/conduit-connector-vitess/issues/199).
 
 **Upgrade steps**
-- Upgrade to v0.2.2, not v0.2.1. Pipelines on a table with a composite or non-unique key stop at open with the coded
+- Upgrade to v0.2.2, not v0.2.1, and pin it (`vitess@0.2.2`). Pipelines on a table with a composite or non-unique key stop at open with the coded
   error; positions are unchanged. Point `keyColumn` and `orderingColumn` at a column that is unique on its own (in a
   sharded keyspace, its primary vindex column), then restart. A destination fed by an affected pipeline may be missing
   rows: re-snapshot into a clean target.

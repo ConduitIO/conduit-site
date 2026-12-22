@@ -18,9 +18,16 @@ the destination with `vitess.destination.key_column_not_unique` or
 `vitess.destination.key_uniqueness_unknown`. **v0.2.2 is the version to use.** A pipeline
 on such a table stops at open after the upgrade; point the key and ordering columns at a
 column that is unique on its own. A destination fed by an affected pipeline may be missing
-rows: re-snapshot into a clean target. v0.2.0 does not work as a plugin under Conduit at
-all, and the connector registry still serves v0.2.0, so do not install Vitess from the
-registry until v0.2.2 is in it.
+rows: re-snapshot into a clean target. v0.2.2 was published on December 22, 2026.
+
+The connector registry serves v0.2.2, and also v0.2.0, which does not work as a plugin
+under Conduit at all. Install or pin v0.2.2:
+
+```shell
+conduit connectors install vitess@0.2.2
+```
+
+and reference it in a pipeline as `standalone:vitess@v0.2.2`.
 
 v0.2.2 fixes the composite-key loss but is still exposed to
 [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet), and
