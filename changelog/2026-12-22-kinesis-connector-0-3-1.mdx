@@ -1,0 +1,102 @@
+---
+slug: '2026-12-22-kinesis-connector-0-3-1'
+title: 'Kinesis connector v0.3.1: fixes for the v0.3.0 data-loss gaps, and a new clock check'
+draft: false
+toc_max_heading_level: 4
+tags: [conduit, connector, release, connector-release, kinesis]
+---
+
+[Kinesis connector v0.3.1](https://github.com/conduitio-labs/conduit-connector-kinesis/releases/tag/v0.3.1) is out. It
+fixes two ways [v0.3.0](/changelog/2026-12-21-connector-releases-sdk-0-18-5) could skip records, and it stops instead of
+losing records after long downtime or when the host clock and AWS's clock disagree. **On upgrade from v0.3.0, a source
+whose position has a shard with no acknowledged record stops with `kinesis.position_expired`, even if the pipeline never
+stopped;** see below for how to recover. Two other v0.3.0 gaps were in Conduit, not in the connector. Their fixes,
+[conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) and [conduit#3818](https://github.com/ConduitIO/conduit/pull/3818),
+are merged and land in the next Conduit release.
+
+<!--truncate-->
+
+### What v0.3.1 fixes
+
+- **The start time of a `startFromLatest` pipeline comes from AWS's clock.** v0.3.0 took it from the Conduit host's
+  clock, and a host clock more than 5 seconds ahead of AWS skipped records on shards with no acknowledged record. The
+  time is now the earlier of the host clock and the `Date` header of a Kinesis response, minus 5 minutes. The start
+  time v0.3.0 saved is ignored.
+- **An expired resume point is detected, whatever Kinesis does with it.** A shard resumes `AT_SEQUENCE_NUMBER` of its
+  last record, and the first record delivered must be that record or an earlier one; otherwise the source stops with
+  `kinesis.position_expired`. Renewals after records are checked the same way. With clamping, v0.3.0 lost records that
+  expired during downtime without `kinesis.position_expired`.
+- **Shards with no record to resume at are checked against the retention period.** After downtime longer than the
+  stream's retention period, such a shard could lose records that expired before they were read. The source now stops
+  with `kinesis.position_expired` before it creates anything in AWS.
+- **Idle shards resume from Kinesis's continuation number.** A shard that has received no record for longer than the
+  retention period resumes after the continuation number Kinesis sent while caught up, which is saved in the position.
+  Every renewal checks the number's age against the retention period, so a source whose destination stopped
+  acknowledging for that long renews at its last record, or stops, instead of resuming after an expired number. A
+  restart still stops, without a loss, if the pipeline read no record from any shard for longer than the retention
+  period, because Conduit saved no newer position.
+- **Accurate error codes.** A missing consumer is `kinesis.consumer_not_found`, a missing stream or shard
+  `kinesis.resource_not_found`; only a refused sequence number is `kinesis.position_expired`.
+- **Teardown with a `Read` in flight.** The connector is built on SDK v0.18.5, whose passthrough mode (this connector's
+  default) honours the Teardown contract for a `Read` that is in flight
+  ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).
+- A shard listener that failed while the source was still starting other shards could crash the connector
+  (`tomb.Go called after all goroutines terminated`). The failure now reaches the pipeline as an error.
+
+### Upgrading from v0.3.0
+
+Positions are read as they are, and the v0.3.0 start time is ignored. Shards with an acknowledged record resume at it
+and are verified. A position written by v0.3.0 carries no time from AWS's `Date` header, so a shard without an
+acknowledged record cannot be checked against the retention period: the source stops with `kinesis.position_expired`
+on upgrade, even if the pipeline never stopped. The error says so. To recover:
+
+- With `startFromLatest: false`, reset the source's position.
+- With `startFromLatest: true`, a reset of the position alone fails with `kinesis.start_position_lost`. Recreate the
+  source connector, which starts at the tip, or switch to `false` and reset.
+
+To roll back: v0.3.0 reads v0.3.1 positions and ignores the new fields. A shard that has only a
+continuation number in the position makes v0.3.0 refuse it with `kinesis.position_invalid`. v0.3.0's gaps come back.
+
+### New stop: `kinesis.clock_skew`
+
+When the Conduit host's clock and the `Date` header of a Kinesis response differ by more than 5 minutes, in either
+direction, the source stops with `kinesis.clock_skew` instead of trusting either. The error names both times and the
+difference. Fix the host's NTP, or the proxy that rewrites `Date`, and restart; the position needs no reset.
+
+The retention checks compare only `Date` header times with each other, so a `Date` header that is steadily wrong cancels
+out, and their margin is 10 minutes. Two clocks that are both wrong but within 5 minutes of each other pass the skew
+check, and then two cases remain:
+
+- Records can be skipped at a first start from LATEST if both clocks are more than 5 minutes ahead of AWS.
+- An expiry can go unreported if the `Date` header's error falls by more than 10 minutes between saving a time and
+  checking it, which needs the host clock's error to fall too (a host clock stepped back).
+
+Resumes at a saved record do not depend on any clock.
+
+### The two gaps fixed in Conduit
+
+Both affect a source with no saved position, and the connector cannot detect either. The fixes are merged in Conduit
+and are not in a stable release yet.
+
+- **Crash window ([conduit#3813](https://github.com/ConduitIO/conduit/issues/3813)).** If Conduit is killed within about
+  one second of a pipeline's first start, a `startFromLatest: true` source with no saved position starts at the tip and
+  skips every unacknowledged record written since the first start. The amount has no bound.
+  [conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) closes the window. It is in Conduit nightlies from
+  `v0.24.0-nightly.20261222` and will be in the next stable release; on earlier Conduit versions the window is open.
+- **"created" sent again ([conduit#3816](https://github.com/ConduitIO/conduit/issues/3816)).** A source that ran under a
+  Conduit version without lifecycle events (or whose plugin did not implement them) and never had a record
+  acknowledged is sent "created" again, and looks like a first run. With `startFromLatest: true` it starts at the tip
+  once, an unbounded loss; with `false` it starts at the oldest record and loses records only if Conduit was down for
+  longer than the retention period. [conduit#3818](https://github.com/ConduitIO/conduit/pull/3818) stops such
+  connectors with `connector.lifecycle_provenance_unknown` instead. It will be in the next Conduit nightly and stable
+  release.
+
+### Verification
+
+Integration tests ran on LocalStack 3.4, with AWS behaviour simulated where the two differ. The premises were also
+checked on real Kinesis (us-west-1, 2026-12-21): `AT_SEQUENCE_NUMBER` delivers the record first, idle continuation
+numbers advance and are accepted by `AFTER_SEQUENCE_NUMBER`, and the `Date` header is within 1 second of arrival
+timestamps. Not observed: the error for a sequence number that expired after 24 hours.
+
+[Connector page](/docs/using/connectors/list/kinesis) ·
+[Full changelog](https://github.com/conduitio-labs/conduit-connector-kinesis/compare/v0.3.0...v0.3.1)

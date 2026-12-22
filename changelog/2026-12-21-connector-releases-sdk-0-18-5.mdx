@@ -9,7 +9,8 @@ tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, 
 Twenty-eight connector releases came out on December 21, on connector SDK v0.18.4 or v0.18.5. **Vitess v0.2.1 has a
 known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2, a follow-up release on December 22,
 fixes it and is the version to use, but it is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (see the Vitess section).**
-**Kinesis v0.3.0 has known data-loss gaps; none is fixed in a release yet.** Postgres v0.28.4 and MySQL
+**Kinesis v0.3.0 has known data-loss gaps; [v0.3.1](/changelog/2026-12-22-kinesis-connector-0-3-1), released on
+December 22, fixes the gaps in the connector itself.** Postgres v0.28.4 and MySQL
 v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
 create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
 turns TLS back on for `insecureSkipVerify: true`. Kinesis v0.3.0 makes its position per shard, and SQS v0.4.0 stops
@@ -296,8 +297,13 @@ destination only, so the SDK's source changes do not apply. No change to behavio
 
 :::danger Known data-loss gaps
 
-None of these is fixed in a release. Two need a fix in Conduit, three are fixed in
-[#659](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/659) (v0.3.1, not released).
+**Update, December 22:** [v0.3.1](/changelog/2026-12-22-kinesis-connector-0-3-1) fixes the three connector gaps
+below. The two Conduit fixes, [conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) and
+[conduit#3818](https://github.com/ConduitIO/conduit/pull/3818) (for conduit#3816), are merged and land in the next
+Conduit release.
+
+As first published: none of these is fixed in a release. Two need a fix in Conduit, three are fixed in
+[#659](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/659) (v0.3.1, released December 22).
 - **A source that ran with no saved position can be sent "created" again
   ([conduit#3816](https://github.com/ConduitIO/conduit/issues/3816), open, no fix yet).** A source that never had a
   record acknowledged, and was run by a Conduit version without lifecycle events (or by a plugin that did not answer
