@@ -1,13 +1,18 @@
-:::danger Known data-loss gaps in v0.3.0
+:::warning Upgrading from v0.3.0, and two gaps fixed in Conduit
 
-v0.3.0 has known gaps that can skip records, and none is fixed in a release. A source that ran but has no
-saved position can be sent the "created" lifecycle event again
-([conduit#3816](https://github.com/ConduitIO/conduit/issues/3816), open, no fix yet). With `startFromLatest: true` it
-then starts at the tip and skips every unacknowledged record written since the pipeline really started. A crash
-within about one second of a pipeline's first start does the same; its Conduit fix
-([conduit#3814](https://github.com/ConduitIO/conduit/pull/3814)) is not in a Conduit release yet. A host clock ahead of
-AWS, expired resume points and downtime longer than the stream's retention period can also lose records; those are
-fixed in [#659](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/659) (v0.3.1, not released). See the
-[release post](/changelog/2026-12-21-connector-releases-sdk-0-18-5) for each gap.
+v0.3.1 fixes the three gaps in v0.3.0 that were in the connector; two narrow clock cases remain, listed in the
+release post. A v0.3.0 position with a shard that has no acknowledged record makes the source stop with
+`kinesis.position_expired` on upgrade, even if the pipeline never stopped. With `startFromLatest: false`, reset the
+source's position. With `startFromLatest: true`, a reset alone fails with `kinesis.start_position_lost`: recreate the
+source connector, which starts at the tip, or switch to `false` and reset.
+
+Two gaps are in Conduit, not in this connector, and their fixes are not in a stable Conduit release yet. A crash within
+about one second of a pipeline's first start ([conduit#3813](https://github.com/ConduitIO/conduit/issues/3813)) can make
+a `startFromLatest: true` source start at the tip and skip records; [conduit#3814](https://github.com/ConduitIO/conduit/pull/3814)
+closes the window and is in Conduit nightlies from `v0.24.0-nightly.20261222`. A source that ran but has no saved
+position and no last active config is sent "created" again ([conduit#3816](https://github.com/ConduitIO/conduit/issues/3816));
+[conduit#3818](https://github.com/ConduitIO/conduit/pull/3818) stops such connectors with
+`connector.lifecycle_provenance_unknown` instead, from the next Conduit nightly. Both fixes will be in the next stable
+Conduit release. See the [v0.3.1 release post](/changelog/2026-12-22-kinesis-connector-0-3-1) for details.
 
 :::
