@@ -8,9 +8,9 @@ tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, 
 
 Twenty-eight connector releases came out on December 21, on connector SDK v0.18.4 or v0.18.5. **Vitess v0.2.1 has a
 known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2, a follow-up release on December 22,
-fixes it and is the version to use, but it is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (see the Vitess section).**
+fixes it and is the version to use, but it is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) until the next Conduit release (see the Vitess section).**
 **Kinesis v0.3.0 has known data-loss gaps; [v0.3.1](/changelog/2026-12-22-kinesis-connector-0-3-1), released on
-December 22, fixes the gaps in the connector itself.** Postgres v0.28.4 and MySQL
+December 22, fixes the three gaps that were in the connector; two narrow clock cases remain (see its release post).** Postgres v0.28.4 and MySQL
 v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
 create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
 turns TLS back on for `insecureSkipVerify: true`. Kinesis v0.3.0 makes its position per shard, and SQS v0.4.0 stops
@@ -61,7 +61,7 @@ recommended.** The connector registry serves v0.2.2, and also v0.2.0, which does
 or pin v0.2.2: `conduit connectors install vitess@0.2.2`, and `standalone:vitess@v0.2.2` in a pipeline.
 
 v0.2.2 fixes the composite-key loss but is still exposed to
-[conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet), and so are v0.2.1 and v0.2.0; #200
+[conduit#3816](https://github.com/ConduitIO/conduit/issues/3816), and so are v0.2.1 and v0.2.0, until you run a Conduit release with [conduit#3818](https://github.com/ConduitIO/conduit/pull/3818) (merged December 22, in the next Conduit release), which stops such a source with `connector.lifecycle_provenance_unknown` instead; #200
 does not change how the source detects its first start. The case: a Vitess source that ran under a Conduit version
 without lifecycle events, or under a plugin that answered the lifecycle call with `Unimplemented`, and never had a
 record acknowledged. When it later starts under a Conduit version that sends lifecycle events, Conduit sends "created"
@@ -69,7 +69,7 @@ again. The source takes that as its first start and does not refuse with `vitess
 `snapshot: false` it starts from the present and loses every change made since it really started; with the snapshot on
 it snapshots again and loses the deletes made since then.
 
-Until Conduit fixes #3816: before you upgrade Conduit or move a source to Vitess v0.2.x, check that each Vitess source
+Until you run a Conduit release with #3818: before you upgrade Conduit or move a source to Vitess v0.2.x, check that each Vitess source
 has acknowledged at least one record, so that it has a stored position (`sourceState.position` in `GET
 /v1/connectors/{id}` is not empty). A source with a stored position resumes from it: a Conduit version with
 [conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) sends it no "created" event, and on earlier versions the
