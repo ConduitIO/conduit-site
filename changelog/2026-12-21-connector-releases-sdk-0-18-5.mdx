@@ -7,7 +7,8 @@ tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, 
 ---
 
 Twenty-eight connector releases came out on December 21, on connector SDK v0.18.4 or v0.18.5. **Vitess v0.2.1 has a
-known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2 is the version to use.**
+known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2 is the version to use, but it
+is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (see the Vitess section).**
 **Kinesis v0.3.0 has known data-loss gaps; none is fixed in a release yet.** Postgres v0.28.4 and MySQL
 v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
 create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
@@ -56,6 +57,22 @@ v0.2.2 refuses such tables at open with a coded error
 ([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200), not yet released). **v0.2.2 is the
 version to use; v0.2.1 is not recommended.** The connector registry serves v0.2.0, which does not work as a plugin
 (below), so do not install Vitess from the registry until v0.2.2 is in it.
+
+v0.2.2 fixes the composite-key loss but is still exposed to
+[conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet), and so are v0.2.1 and v0.2.0; #200
+does not change how the source detects its first start. The case: a Vitess source that ran under a Conduit version
+without lifecycle events, or under a plugin that answered the lifecycle call with `Unimplemented`, and never had a
+record acknowledged. When it later starts under a Conduit version that sends lifecycle events, Conduit sends "created"
+again. The source takes that as its first start and does not refuse with `vitess.source.start_position_lost`. With
+`snapshot: false` it starts from the present and loses every change made since it really started; with the snapshot on
+it snapshots again and loses the deletes made since then.
+
+Until Conduit fixes #3816: before you upgrade Conduit or move a source to Vitess v0.2.x, check that each Vitess source
+has acknowledged at least one record, so that it has a stored position (`sourceState.position` in `GET
+/v1/connectors/{id}` is not empty). A source with a stored position resumes from it: a Conduit version with
+[conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) sends it no "created" event, and on earlier versions the
+source ignores "created" when it opens with a position. A source with no stored position is exposed; let it acknowledge
+a record before the upgrade.
 
 :::
 
