@@ -58,7 +58,10 @@ An image in a description that points into the connector's repository
 (`![x](docs/app.png)`, as in a README) would resolve against the generated page,
 and Docusaurus fails the build when the file is not there. `images.go` rewrites
 such an image to the file on `raw.githubusercontent.com` at the release's tag
-before the description is escaped. Links are left alone.
+before the description is escaped. The path is joined to the directory of
+`connector.yaml` (the repository root) with `path.Join`, so `./` and `../`
+resolve; a path that climbs above the root is left as written. Links are left
+alone.
 
 Without `node_modules` the test skips; CI sets `CONNECTORGEN_REQUIRE_MDX=1` so
 that it cannot. When a description breaks the site build, add it to

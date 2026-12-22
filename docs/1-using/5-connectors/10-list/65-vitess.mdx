@@ -73,7 +73,7 @@ column, and the destination deletes and upserts by one column, but neither check
 column identifies one row. On a table with a composite primary key, a change to a key
 column other than the first is not split into a delete and a create, and a destination
 delete keyed `{"a":1}` on an `(a, b)` table removes every row with `a = 1`. A snapshot
-ordered by a non-unique column can skip rows. v0.2.0 has the same bug.
+ordered by a non-unique column can skip rows. v0.2.0 and v0.1.x have the same bug.
 
 v0.2.2 refuses such tables at open with a coded error
 ([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200), not yet
