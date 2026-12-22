@@ -305,7 +305,7 @@ Conduit release.
 As first published: none of these is fixed in a release. Two need a fix in Conduit, three are fixed in
 [#659](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/659) (v0.3.1, released December 22).
 - **A source that ran with no saved position can be sent "created" again
-  ([conduit#3816](https://github.com/ConduitIO/conduit/issues/3816), open, no fix yet).** A source that never had a
+  ([conduit#3816](https://github.com/ConduitIO/conduit/issues/3816), fixed by [conduit#3818](https://github.com/ConduitIO/conduit/pull/3818) in the next Conduit release).** A source that never had a
   record acknowledged, and was run by a Conduit version without lifecycle events (or by a plugin that did not answer
   them), gets the "created" event again under a Conduit version that sends it. Kinesis reads that as a first start.
   With `startFromLatest: true` it starts at the tip and skips every unacknowledged record written since the pipeline
@@ -315,7 +315,7 @@ As first published: none of these is fixed in a release. Two need a fix in Condu
 - **Crash window.** If Conduit is killed (`kill -9` or a crash, not a graceful stop) within about one second of a
   pipeline's first start, a `startFromLatest: true` source with no saved position starts at the tip again and skips
   every unacknowledged record written since the first start. The amount has no bound. The fix is in Conduit,
-  [conduit#3814](https://github.com/ConduitIO/conduit/pull/3814), merged on `main` but not in a Conduit release yet.
+  [conduit#3814](https://github.com/ConduitIO/conduit/pull/3814), in Conduit nightlies from `v0.24.0-nightly.20261222` and the next stable release.
 - **Host clock.** A `startFromLatest: true` pipeline takes its start point from the Conduit host's clock. A host clock
   more than 5 seconds ahead of AWS skips records on shards with no acknowledged record. Fixed in #659.
 - **Expired resume points.** If Kinesis serves an expired sequence number from its oldest record instead of rejecting
