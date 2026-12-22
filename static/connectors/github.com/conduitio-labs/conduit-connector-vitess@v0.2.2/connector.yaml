@@ -1,0 +1,302 @@
+version: "1.0"
+specification:
+  name: vitess
+  summary: The Vitess source and destination plugin for Conduit, written in Go.
+  description: |
+    The Vitess connector is one of Conduit plugins. It provides both, a source and a destination Vitess connector.
+  version: v0.2.2
+  author: Meroxa, Inc.
+  source:
+    parameters:
+      - name: address
+        description: Address is an address pointed to a VTGate instance.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: keyspace
+        description: Keyspace specifies a VTGate keyspace.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: orderingColumn
+        description: |-
+          OrderingColumn is a name of a column that the connector will use for ordering rows.
+          When a snapshot runs, it must identify one row: a UNIQUE or PRIMARY KEY
+          index on it alone, NOT NULL, and in a sharded keyspace the primary vindex on
+          it. Otherwise Open fails with vitess.source.ordering_column_not_unique.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: table
+        description: |-
+          Table is a name of the table that the connector should write to or read from.
+          Max length is 64, see Identifier Length Limits
+          https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: batchSize
+        description: BatchSize is a size of rows batch.
+        type: int
+        default: "1000"
+        validations:
+          - type: greater-than
+            value: "0"
+          - type: less-than
+            value: "100001"
+      - name: columns
+        description: Columns is a comma separated list of column names that should be included in each Record's payload.
+        type: string
+        default: ""
+        validations: []
+      - name: keyColumn
+        description: |-
+          KeyColumn is a column name that records should use for their Key fields.
+          It must identify one row (as for orderingColumn). If empty, the table's
+          primary key is used when it has one column. A table whose primary key has
+          several columns is refused unless keyColumn names a column that is unique on
+          its own (vitess.source.composite_primary_key).
+          Max length is 64, see [MySQL Identifier Length Limits].
+
+          [MySQL Identifier Length Limits]: https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+        type: string
+        default: ""
+        validations: []
+      - name: maxRetries
+        description: MaxRetries is the number of reconnect retries the connector will make before giving up if a connection goes down.
+        type: int
+        default: "3"
+        validations: []
+      - name: password
+        description: Password is a password of a VTGate user.
+        type: string
+        default: ""
+        validations: []
+      - name: retryTimeout
+        description: RetryTimeout is the time period that will be waited between retries.
+        type: duration
+        default: 1s
+        validations: []
+      - name: snapshot
+        description: |-
+          Snapshot determines whether or not the connector will take a snapshot
+          of the entire collection before starting CDC mode.
+        type: bool
+        default: "true"
+        validations: []
+      - name: snapshot.allowReplicaLossWindow
+        description: |-
+          SnapshotAllowReplicaLossWindow lets a snapshot run with a tabletType
+          other than primary. It accepts a window in which changes can be lost:
+          VTGate picks a random healthy tablet for every query, and a replica up
+          to 30 seconds behind counts as healthy, so the GTID captured before the
+          snapshot and the snapshot batches can come from tablets at different
+          points in the binlog. Changes between them are neither in the snapshot
+          nor replayed by change capture. Leave it false unless that is acceptable.
+        type: bool
+        default: "false"
+        validations: []
+      - name: tabletType
+        description: |-
+          TabletType is the VTGate tablet type to use, case-insensitive ("master"
+          is read as "primary"). The source's snapshot needs primary.
+        type: string
+        default: primary
+        validations: []
+      - name: username
+        description: Username is a username of a VTGate user.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.batch.delay
+        description: |-
+          Maximum delay before an incomplete batch is read from the source. 0
+          returns what is already queued without waiting.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets read from the source.
+        type: int
+        default: "100"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.schema.context.enabled
+        description: |-
+          Specifies whether to use a schema context name. If set to false, no schema context name will
+          be used, and schemas will be saved with the subject name specified in the connector
+          (not safe because of name conflicts).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.context.name
+        description: |-
+          Schema context name to be used. Used as a prefix for all schema subject names.
+          If empty, defaults to the connector ID.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and encode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.key.subject
+        description: |-
+          The subject of the key schema. If the record metadata contains the field
+          "opencdc.collection" it is prepended to the subject name and separated
+          with a dot.
+        type: string
+        default: key
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and encode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.subject
+        description: |-
+          The subject of the payload schema. If the record metadata contains the
+          field "opencdc.collection" it is prepended to the subject name and
+          separated with a dot.
+        type: string
+        default: payload
+        validations: []
+      - name: sdk.schema.extract.type
+        description: The type of the payload schema.
+        type: string
+        default: avro
+        validations:
+          - type: inclusion
+            value: avro
+  destination:
+    parameters:
+      - name: address
+        description: Address is an address pointed to a VTGate instance.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: keyColumn
+        description: |-
+          KeyColumn is a column name that is used to detect if the target table already contains the record.
+          It must identify one row of the target table: a UNIQUE or PRIMARY KEY index
+          on it alone, NOT NULL, and in a sharded keyspace the primary vindex on it.
+          Otherwise Open fails with vitess.destination.key_column_not_unique.
+          Max length is 64, see [MySQL Identifier Length Limits].
+
+          [MySQL Identifier Length Limits]: https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: keyspace
+        description: Keyspace specifies a VTGate keyspace.
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: table
+        description: |-
+          Table is a name of the table that the connector should write to or read from.
+          Max length is 64, see Identifier Length Limits
+          https://dev.mysql.com/doc/refman/8.0/en/identifier-length.html
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: maxRetries
+        description: MaxRetries is the number of reconnect retries the connector will make before giving up if a connection goes down.
+        type: int
+        default: "3"
+        validations: []
+      - name: password
+        description: Password is a password of a VTGate user.
+        type: string
+        default: ""
+        validations: []
+      - name: retryTimeout
+        description: RetryTimeout is the time period that will be waited between retries.
+        type: duration
+        default: 1s
+        validations: []
+      - name: tabletType
+        description: |-
+          TabletType is the VTGate tablet type to use, case-insensitive ("master"
+          is read as "primary"). The source's snapshot needs primary.
+        type: string
+        default: primary
+        validations: []
+      - name: username
+        description: Username is a username of a VTGate user.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.batch.delay
+        description: Maximum delay before an incomplete batch is written to the destination.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets written to the destination.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.burst
+        description: |-
+          Allow bursts of at most X records (0 or less means that bursts are not
+          limited). Only takes effect if a rate limit per second is set. Note that
+          if `sdk.batch.size` is bigger than `sdk.rate.burst`, the effective batch
+          size will be equal to `sdk.rate.burst`.
+        type: int
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.rate.perSecond
+        description: Maximum number of records written per second (0 means no rate limit).
+        type: float
+        default: "0"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.record.format
+        description: |-
+          The format of the output record. See the Conduit documentation for a full
+          list of supported formats (https://conduitdata.io/docs/using/connectors/configuration-parameters/output-format).
+        type: string
+        default: opencdc/json
+        validations: []
+      - name: sdk.record.format.options
+        description: |-
+          Options to configure the chosen output record format. Options are normally
+          key=value pairs separated with comma (e.g. opt1=val2,opt2=val2), except
+          for the `template` record format, where options are a Go template.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and decode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and decode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []

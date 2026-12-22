@@ -1,17 +1,26 @@
-:::danger Do not use v0.2.1 on tables with a composite or non-unique key
+:::danger Do not use v0.2.1 or earlier: use v0.2.2
 
 v0.2.1 has a known data-loss bug. The source keys records, and pages its snapshot, by one
 column, and the destination deletes and upserts by one column, but neither checks that the
-column identifies one row. On a table with a composite primary key, a change to a key
-column other than the first is not split into a delete and a create, and a destination
-delete keyed `{"a":1}` on an `(a, b)` table removes every row with `a = 1`. A snapshot
-ordered by a non-unique column can skip rows. v0.2.0 and v0.1.x have the same bug.
+column identifies one row. On a table with a composite primary key, rows that share the
+first key column get the same record key, and a destination delete keyed `{"a":1}` on an
+`(a, b)` table removes every row with `a = 1`. A snapshot ordered by a non-unique column
+can skip rows. v0.2.0 and v0.1.x have the same bug.
 
-v0.2.2 refuses such tables at open with a coded error
-([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200), not yet
-released). **v0.2.2 is the version to use.** v0.2.0 does not work as a plugin under
-Conduit at all, and the connector registry still serves v0.2.0, so do not install Vitess
-from the registry until v0.2.2 is in it.
+v0.2.2 ([release
+notes](https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.2))
+fixes it by refusing such tables at open: `keyColumn`, and `orderingColumn` when a
+snapshot runs, must have a unique index on the column alone, be `NOT NULL`, and in a
+sharded keyspace be the table's primary vindex column. Otherwise the source stops with
+`vitess.source.composite_primary_key`, `vitess.source.key_column_not_unique`,
+`vitess.source.ordering_column_not_unique` or `vitess.source.key_uniqueness_unknown`, and
+the destination with `vitess.destination.key_column_not_unique` or
+`vitess.destination.key_uniqueness_unknown`. **v0.2.2 is the version to use.** A pipeline
+on such a table stops at open after the upgrade; point the key and ordering columns at a
+column that is unique on its own. A destination fed by an affected pipeline may be missing
+rows: re-snapshot into a clean target. v0.2.0 does not work as a plugin under Conduit at
+all, and the connector registry still serves v0.2.0, so do not install Vitess from the
+registry until v0.2.2 is in it.
 
 v0.2.2 fixes the composite-key loss but is still exposed to
 [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet), and

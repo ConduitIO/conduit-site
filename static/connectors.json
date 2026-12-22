@@ -46138,6 +46138,194 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.2.2",
+        "name": "v0.2.2",
+        "body": "\u003e [!WARNING]\n\u003e **v0.2.2 fixes the composite-key loss but is still exposed to [ConduitIO/conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet)**, and so are v0.2.1 and v0.2.0: #200 does not change how the source detects its first start. The case: a Vitess source that ran under a Conduit version without lifecycle events, or under a plugin that answered the lifecycle call with `Unimplemented`, and never had a record acknowledged. When it later starts under a Conduit version that sends lifecycle events, Conduit sends \"created\" again. The source takes that as its first start and does not refuse with `vitess.source.start_position_lost`. With `snapshot: false` it starts from the present and loses every change made since it really started; with the snapshot on it snapshots again and loses the deletes made since then.\n\u003e\n\u003e Until Conduit fixes #3816: before you upgrade Conduit or move a source to Vitess v0.2.x, check that each Vitess source has acknowledged at least one record, so that it has a stored position (`sourceState.position` in `GET /v1/connectors/{id}` is not empty). A source with a stored position resumes from it: a Conduit version with [ConduitIO/conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) sends it no \"created\" event, and on earlier versions the source ignores \"created\" when it opens with a position. A source with no stored position is exposed; let it acknowledge a record before the upgrade.\n\n## Fixed: silent data loss with composite or non-unique keys (#198, #199)\n\nUp to v0.2.1 the source keyed a table with a multi-column primary key by its first column, so rows that share it had the same record key, and a destination that deletes by key removed all of them when one was deleted. A snapshot paged by an `orderingColumn` with repeated values skipped rows. The destination deleted by a column that did not identify one row.\n\nv0.2.2 checks at Open, against the database, that `keyColumn` and (when a snapshot runs) `orderingColumn` identify one row: a `UNIQUE` or `PRIMARY KEY` index on the column alone, `NOT NULL`, and in a sharded keyspace the table's primary vindex on it, of a hash-like type. Otherwise it refuses with one of:\n\n- `vitess.source.composite_primary_key`\n- `vitess.source.key_column_not_unique`\n- `vitess.source.ordering_column_not_unique`\n- `vitess.source.key_uniqueness_unknown`\n\nThe destination does the same for its key column (`vitess.destination.key_column_not_unique`, `vitess.destination.key_uniqueness_unknown`).\n\n## Upgrade\n\n- Pipelines on such tables stop at Open with the coded error. Positions are unchanged.\n- Point `keyColumn` and `orderingColumn` at a column that is unique on its own (in a sharded keyspace, its primary vindex column), then restart.\n- A destination fed by an affected pipeline may be missing rows. Re-snapshot into a clean target.\n- Keying by all columns of a composite key is tracked in #43 and #199.\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-vitess/compare/v0.2.1...v0.2.2\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-22T04:54:17Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.2",
+        "assets": [
+          {
+            "name": "conduit-connector-vitess_0.2.2_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-22T04:59:00Z",
+            "updated_at": "2026-12-22T04:59:01Z",
+            "download_count": 0,
+            "size": 12450073
+          },
+          {
+            "name": "conduit-connector-vitess_0.2.2_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-22T04:59:00Z",
+            "updated_at": "2026-12-22T04:59:01Z",
+            "download_count": 0,
+            "size": 13548134
+          },
+          {
+            "name": "conduit-connector-vitess_0.2.2_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Linux_arm64.tar.gz",
+            "created_at": "2026-12-22T04:59:01Z",
+            "updated_at": "2026-12-22T04:59:02Z",
+            "download_count": 0,
+            "size": 11868811
+          },
+          {
+            "name": "conduit-connector-vitess_0.2.2_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Linux_i386.tar.gz",
+            "created_at": "2026-12-22T04:59:00Z",
+            "updated_at": "2026-12-22T04:59:01Z",
+            "download_count": 0,
+            "size": 12523714
+          },
+          {
+            "name": "conduit-connector-vitess_0.2.2_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-22T04:58:58Z",
+            "updated_at": "2026-12-22T04:59:00Z",
+            "download_count": 0,
+            "size": 13251385
+          },
+          {
+            "name": "conduit-connector-vitess_0.2.2_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Windows_arm64.tar.gz",
+            "created_at": "2026-12-22T04:58:58Z",
+            "updated_at": "2026-12-22T04:58:59Z",
+            "download_count": 0,
+            "size": 11934216
+          },
+          {
+            "name": "conduit-connector-vitess_0.2.2_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Windows_i386.tar.gz",
+            "created_at": "2026-12-22T04:58:58Z",
+            "updated_at": "2026-12-22T04:58:59Z",
+            "download_count": 0,
+            "size": 13058732
+          },
+          {
+            "name": "conduit-connector-vitess_0.2.2_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/conduit-connector-vitess_0.2.2_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-22T04:58:58Z",
+            "updated_at": "2026-12-22T04:59:00Z",
+            "download_count": 0,
+            "size": 13565868
+          },
+          {
+            "name": "vitess_v0.2.2_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_darwin_amd64.tar.gz",
+            "created_at": "2026-12-22T04:56:31Z",
+            "updated_at": "2026-12-22T04:56:32Z",
+            "download_count": 0,
+            "size": 13357002
+          },
+          {
+            "name": "vitess_v0.2.2_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T04:56:31Z",
+            "updated_at": "2026-12-22T04:56:32Z",
+            "download_count": 0,
+            "size": 9810
+          },
+          {
+            "name": "vitess_v0.2.2_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_darwin_arm64.tar.gz",
+            "created_at": "2026-12-22T04:57:15Z",
+            "updated_at": "2026-12-22T04:57:16Z",
+            "download_count": 0,
+            "size": 12188148
+          },
+          {
+            "name": "vitess_v0.2.2_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T04:57:15Z",
+            "updated_at": "2026-12-22T04:57:15Z",
+            "download_count": 0,
+            "size": 9528
+          },
+          {
+            "name": "vitess_v0.2.2_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_linux_amd64.tar.gz",
+            "created_at": "2026-12-22T04:55:04Z",
+            "updated_at": "2026-12-22T04:55:06Z",
+            "download_count": 0,
+            "size": 13085527
+          },
+          {
+            "name": "vitess_v0.2.2_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T04:55:04Z",
+            "updated_at": "2026-12-22T04:55:05Z",
+            "download_count": 0,
+            "size": 9614
+          },
+          {
+            "name": "vitess_v0.2.2_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_linux_arm64.tar.gz",
+            "created_at": "2026-12-22T04:55:48Z",
+            "updated_at": "2026-12-22T04:55:49Z",
+            "download_count": 0,
+            "size": 11627844
+          },
+          {
+            "name": "vitess_v0.2.2_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-vitess/releases/download/v0.2.2/vitess_v0.2.2_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T04:55:48Z",
+            "updated_at": "2026-12-22T04:55:48Z",
+            "download_count": 0,
+            "size": 9528
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.2.1",
         "name": "v0.2.1",
         "body": "v0.2.1 makes the connector work as a standalone plugin under Conduit, which v0.2.0 did not: v0.2.0's source could not send a single record and its destination could not receive one. It also fixes two ways the source could lose or leave behind changes, makes two stop paths report what actually happened, and moves to `conduit-connector-sdk` v0.18.5. Everyone on v0.2.0 should upgrade. Read \"Upgrading from v0.2.0\" first: a source that restarts before it has acknowledged any record now refuses to open, where v0.2.0 started again from the present and lost changes without saying so.\n\n### Fixed: v0.2.0 does not work under Conduit\n\n- **The standalone plugin can read and write under Conduit** (#197, fixes #196). In v0.2.0 both directions failed in the plugin, and no record reached a destination:\n  - Source: every read failed with `grpc: error while marshaling: failed to marshal, message is *toproto.rawMessage, must satisfy the vtprotoMessage interface or want proto.Message`.\n  - Destination: the first batch from Conduit failed with `grpc: failed to unmarshal the received message: failed to unmarshal, message is *fromproto.RecordsReceiver, must satisfy the vtprotoMessage interface or want proto.Message`.\n\n  A Vitess library the connector uses replaces the process-wide gRPC protobuf codec with one that rejects the connector protocol's messages in both directions. v0.2.1 installs a codec that handles them. No record was delivered or written, so none was acknowledged. A v0.2.0 source whose first run failed this way has spent its first start and is refused with `vitess.source.start_position_lost` after the upgrade; recreate its source connector as described under \"Restart before the first acknowledgement\". v0.2.1 is the first release tested as a plugin over Conduit's gRPC protocol: source snapshot and change capture, and destination writes.\n\n  **If you used the Vitess destination on v0.2.0, check your upstream source.** The destination wrote nothing, so nothing was acknowledged and the upstream source saved no position. After the upgrade, that source starts as if new, and the result depends on its start setting:\n  - A source that snapshots or reads from the earliest offset delivers everything again. Nothing is lost, and the destination upserts by key.\n  - A source that starts from the latest offset skips every record produced while the pipeline was failing. Backfill that range, or re-snapshot the source, for example with Kafka `readFromBeginning: true`.\n\n### Fixed: data loss\n\n- **A restart before the first acknowledgement no longer starts from the present** (#189, refs #186). Conduit saves a source position only when a record is acknowledged. A pipeline that stopped before its first acknowledgement (a destination failing from the start, a crash, a deploy while the table was quiet) restarted with no position, and v0.2.0 treated that as a first start. With `snapshot: false` every insert, update and delete made since the first start was lost. With the snapshot on, inserts and updates came back in a second snapshot, but rows deleted since the first start stayed at the destination. The source now tells a first start from a restart and refuses the restart with `vitess.source.start_position_lost` (path `snapshot`). See \"Restart before the first acknowledgement\" below for the cases it refuses and how to continue.\n- **An update that changes the key no longer leaves the old row at the destination** (#188, refs #187). Such an update was one `update` record keyed by the new key, so a destination that upserts by key wrote the new row and kept the row under the old key. It now arrives as two records: a **delete** of the old key, then a **create** of the new key with the new row as its payload. An update that keeps the key is still one `update` record. If an update has no value for the key column in its row images, the source cannot tell whether the key changed and stops with `vitess.source.key_column_missing` (path `keyColumn`): check that `keyColumn` names a column of the table and that the binary log row image is `FULL`. In a sharded keyspace Vitess refuses to update a primary vindex column, so this happens only in an unsharded keyspace or when `keyColumn` is not the primary vindex column.\n\n### Fixed: other\n\n- **A `Read` whose context ended by deadline is reported as a failure, never as a clean stop** (#190, refs #182). Before, an error on such a context could unwrap to `context.Canceled`, which the SDK treats as a normal stop, so the failure was neither reported nor logged. It now fails the read and logs a warning (\"read failed after its context ended without a stop\"). With SDK v0.18.5 no current path gives `Read` a deadline, so no pipeline was affected; this closes the path for a future SDK or caller.\n- **In passthrough mode, a stop always reaches Conduit as a clean stop** (#192, fixes #191). With `sdk.batch.size: 0`, a `Read` right after a stop could return \"no record yet\" instead of the stop, and a listener that saw the stop signal before its first receive reported nothing at all. The source now waits for its change-stream listener to exit, hands out the records it had queued, then reports the stop. Conduit already treated the old answer as a stop, so no record was at risk; the connector's own contract was broken.\n\n### Changed\n\n- `conduit-connector-sdk` is now v0.18.5 (ConduitIO/conduit-connector-sdk#453). In passthrough mode (`sdk.batch.size: \"0\"` and `sdk.batch.delay: \"0\"`) the connector's `Teardown` no longer runs beside a `Read` that has not returned. `Teardown` cancels the read, waits up to 30 seconds, and fails with `sdk.source.reader_not_stopped` if the read is still running, without tearing the connector down under it. v0.2.0 waited one minute and then tore down anyway. The default read-ahead mode already had this behaviour.\n- Updates that change the key arrive as a **delete then a create**, not an `update`. A destination or processor that counts or filters by operation sees two records for such an update.\n- The suggested fix of `vitess.source.start_position_lost` and `vitess.source.gtid_unavailable` now names the operation Conduit actually has, deleting and recreating the source connector, instead of \"reset the position\" (#194).\n- New error codes, each with the failing config path and a suggested fix:\n  - `vitess.source.start_position_lost` (path `snapshot`)\n  - `vitess.source.key_column_missing` (path `keyColumn`)\n\n### Restart before the first acknowledgement\n\n`vitess.source.start_position_lost` means there is no saved position and this is not the connector's first start, so the changes made since the first start cannot be proven delivered. The source cannot tell a lost start point from two harmless cases, and refuses those too:\n\n- **The first start failed.** Conduit marks the connector as started before the source opens, and keeps the mark when the first run fails before any record is acknowledged: the open fails (a wrong `address` or credentials, vtgate unreachable), or the open succeeds and the first read fails (a `table` that does not exist, or the v0.2.0 bug above). The next start is refused although nothing was delivered. Fixing the configuration does not clear it: a changed configuration is an update, not a creation.\n- **An idle restart.** A pipeline restarted before its table had any change, or before the destination acknowledged one, has no saved position and is refused although nothing was missed.\n\nBoth false refusals are permanent in this release: the connector cannot tell them from a lost start point. Removing them needs a durable start point that survives a restart before the first acknowledgement, for example Conduit storing the start position the source chooses at open; that is an open follow-up, #195. ConduitIO/conduit#3813 and its fix (ConduitIO/conduit#3814) do not remove them; they close a different gap, below. There is no option to start from \"now\" instead.\n\nTo continue, delete the source connector and create it again. Conduit has no operation that clears only a position. A new connector has no position and is treated as a first start. With Conduit v0.23:\n\n- **Pipeline managed through the API:**\n  1. `conduit pipelines stop \u003cpipeline-id\u003e` (skip it if the pipeline is already stopped, which it often is after the refusal; the command then fails with `pipeline not running`)\n  2. `DELETE /v1/connectors/{id}`\n  3. `POST /v1/connectors` with the same `type`, `plugin`, `pipeline_id` and `config` (Conduit assigns a new ID)\n  4. `conduit pipelines start \u003cpipeline-id\u003e`\n\n  Deleting the whole pipeline (`DELETE /v1/pipelines/{id}`) needs its connectors deleted first, so it comes to the same thing.\n- **Pipeline from a pipeline config file:** give the source connector a new `id` in the file and apply it (restart Conduit, or `conduit pipelines apply \u003cfile\u003e`). No `--allow-position-reset` is needed: Conduit asks for it only when a change drops a *stored* position, and a source refused with `start_position_lost` has none. Keeping the same `id` keeps the connector, which is refused again.\n\nWhat the recreated source recovers depends on `snapshot`:\n\n- **Snapshot on (the default): inserts and updates made since the first start are recovered; deletes are not.** The source re-reads the table, so rows inserted or updated in the meantime arrive in the snapshot, and rows already at the destination arrive again (an upserting destination absorbs this). Rows deleted upstream before the snapshot stay at the destination, because no delete is delivered for them. The snapshot needs `tabletType: primary`.\n- **`snapshot: false`: every change made before the recreate is lost.** The source starts at the GTID set the primary has executed when it opens. Inserts, updates and deletes made before that point are never delivered.\n\nA change-capture-only source can turn the snapshot on for the recreate and leave it on: once a change-capture position is saved, the source resumes from it and does not snapshot again.\n\nNot closed by the connector: Conduit stores that the connector has started about a second after the first start. A Conduit crash inside that second makes the next start look like a first start again, and a change-capture-only source starts from the present. The fix belongs in Conduit: ConduitIO/conduit#3813 (fix ConduitIO/conduit#3814, not merged). It closes only this window.\n\n### Upgrading from v0.2.0\n\n- **A pipeline that ran on v0.2.0 and never acknowledged a record is refused** (because of the plugin bug above, that is every pipeline that first started on v0.2.0; one that kept a position saved by v0.1.x is not affected) with `vitess.source.start_position_lost`. v0.2.0 would have started again from the present. Delete and recreate the source connector as above. A pipeline with a saved position is not affected.\n- **Pipelines writing to the Vitess destination:** check the upstream source's start setting before upgrading. A source that starts from the latest offset skipped the records produced while v0.2.0 failed; see \"Fixed: v0.2.0 does not work under Conduit\".\n- **Key changes arrive as a delete then a create.** A destination that upserts and deletes by key, such as the Vitess destination, needs no change.\n- No configuration changes. Positions are unchanged (`version: 2`).\n\n### Not tested\n\nThe fixes are covered by unit tests and by integration tests against vttestserver v21.0.1. Composite primary keys are still keyed by their first column only, so a change to another key column is not split (pre-existing). Integration tests can still fail in setup with `VT09015: schema tracking required` when vttestserver has not loaded a new table (#193); this is a test-fixture problem, not a connector one.\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-vitess/compare/v0.2.0...v0.2.1\n",
@@ -46323,7 +46511,7 @@
             "size": 9430
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.2.0",

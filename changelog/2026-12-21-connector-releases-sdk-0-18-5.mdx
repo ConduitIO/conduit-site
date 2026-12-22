@@ -7,8 +7,8 @@ tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, 
 ---
 
 Twenty-eight connector releases came out on December 21, on connector SDK v0.18.4 or v0.18.5. **Vitess v0.2.1 has a
-known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2 is the version to use, but it
-is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (see the Vitess section).**
+known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2, released December 22, fixes it
+and is the version to use, but it is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (see the Vitess section).**
 **Kinesis v0.3.0 has known data-loss gaps; none is fixed in a release yet.** Postgres v0.28.4 and MySQL
 v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
 create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
@@ -40,12 +40,13 @@ The releases below on SDK v0.18.5, except pgvector, which has no source, get thi
 SQS, Kafka, File, Generator, Log, HTTP, Mongo, Redis, Syslog) have it only with read-ahead batching on. A normal stop
 does not change for a source whose read returns when its context ends.
 
-### Vitess v0.2.1
+### Vitess v0.2.1, v0.2.2
 
 [v0.2.1](https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.1) ·
+[v0.2.2](https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.2) ·
 [Connector page](/docs/using/connectors/list/vitess)
 
-:::danger Known data-loss bug: use v0.2.2
+:::danger Known data-loss bug in v0.2.1 and earlier: use v0.2.2
 
 v0.2.1 loses data on tables whose key is composite or not unique. The source keys records, and pages its snapshot, by
 one column, and the destination deletes and upserts by one column, but neither checks that the column identifies one
@@ -53,10 +54,9 @@ row. On a table with a composite primary key, a change to a key column other tha
 and a create, and a destination delete keyed `{"a":1}` on an `(a, b)` table removes every row with `a = 1`. A snapshot
 ordered by a non-unique column can skip rows. v0.2.0 and v0.1.x have the same bug.
 
-v0.2.2 refuses such tables at open with a coded error
-([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200), not yet released). **v0.2.2 is the
-version to use; v0.2.1 is not recommended.** The connector registry serves v0.2.0, which does not work as a plugin
-(below), so do not install Vitess from the registry until v0.2.2 is in it.
+v0.2.2 ([#200](https://github.com/conduitio-labs/conduit-connector-vitess/pull/200)), released December 22, fixes it by
+refusing such tables at open. **v0.2.2 is the version to use; v0.2.1 is not recommended.** The connector registry serves
+v0.2.0, which does not work as a plugin (below), so do not install Vitess from the registry until v0.2.2 is in it.
 
 v0.2.2 fixes the composite-key loss but is still exposed to
 [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet), and so are v0.2.1 and v0.2.0; #200
@@ -91,9 +91,21 @@ a record before the upgrade.
 - New code `vitess.source.key_column_missing` (path `keyColumn`): an update has no value for the key column, so the
   source cannot tell whether the key changed. Check that the binary log row image is `FULL`.
 
+**v0.2.2 behaviour change.** v0.2.2 checks at open, against the database, that `keyColumn` and, when a snapshot
+runs, `orderingColumn` identify one row: a `UNIQUE` or `PRIMARY KEY` index on the column alone, `NOT NULL`, and in a
+sharded keyspace the table's primary vindex on it, of a hash-like type. Otherwise the source refuses with
+`vitess.source.composite_primary_key`, `vitess.source.key_column_not_unique`, `vitess.source.ordering_column_not_unique`
+or `vitess.source.key_uniqueness_unknown`, and the destination with `vitess.destination.key_column_not_unique` or
+`vitess.destination.key_uniqueness_unknown`. Keying by every column of a composite key is tracked in
+[#43](https://github.com/conduitio-labs/conduit-connector-vitess/issues/43) and
+[#199](https://github.com/conduitio-labs/conduit-connector-vitess/issues/199).
+
 **Upgrade steps**
-- Wait for v0.2.2. If you run v0.2.0, the release notes' "Upgrading from v0.2.0" section still applies when you move
-  to v0.2.2: a pipeline that first started on v0.2.0 is refused with `vitess.source.start_position_lost`, and a
+- Upgrade to v0.2.2, not v0.2.1. Pipelines on a table with a composite or non-unique key stop at open with the coded
+  error; positions are unchanged. Point `keyColumn` and `orderingColumn` at a column that is unique on its own (in a
+  sharded keyspace, its primary vindex column), then restart. A destination fed by an affected pipeline may be missing
+  rows: re-snapshot into a clean target.
+- If you run v0.2.0, the v0.2.1 release notes' "Upgrading from v0.2.0" section still applies when you move to v0.2.2: a pipeline that first started on v0.2.0 is refused with `vitess.source.start_position_lost`, and a
   pipeline writing to the Vitess destination must check its upstream source's start setting.
 
 ### Postgres v0.28.2, v0.28.3, v0.28.4
