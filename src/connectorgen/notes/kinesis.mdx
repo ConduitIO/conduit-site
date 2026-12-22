@@ -1,0 +1,13 @@
+:::danger Known data-loss gaps in v0.3.0
+
+v0.3.0 has known gaps that can skip records, and none is fixed in a release. A source that ran but has no
+saved position can be sent the "created" lifecycle event again
+([conduit#3816](https://github.com/ConduitIO/conduit/issues/3816), open, no fix yet). With `startFromLatest: true` it
+then starts at the tip and skips every unacknowledged record written since the pipeline really started. A crash
+within about one second of a pipeline's first start does the same; its Conduit fix
+([conduit#3814](https://github.com/ConduitIO/conduit/pull/3814)) is not in a Conduit release yet. A host clock ahead of
+AWS, expired resume points and downtime longer than the stream's retention period can also lose records; those are
+fixed in [#659](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/659) (v0.3.1, not released). See the
+[release post](/changelog/2026-12-21-connector-releases-sdk-0-18-5) for each gap.
+
+:::

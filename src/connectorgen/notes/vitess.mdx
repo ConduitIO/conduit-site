@@ -1,14 +1,58 @@
-:::note Install from the registry
+:::danger Do not use v0.2.1 or earlier: use v0.2.2
+
+v0.2.1 has a known data-loss bug. The source keys records, and pages its snapshot, by one
+column, and the destination deletes and upserts by one column, but neither checks that the
+column identifies one row. On a table with a composite primary key, rows that share the
+first key column get the same record key, and a destination delete keyed `{"a":1}` on an
+`(a, b)` table removes every row with `a = 1`. A snapshot ordered by a non-unique column
+can skip rows. v0.2.0 and v0.1.x have the same bug.
+
+v0.2.2 ([release
+notes](https://github.com/conduitio-labs/conduit-connector-vitess/releases/tag/v0.2.2))
+fixes it by refusing such tables at open: `keyColumn`, and `orderingColumn` when a
+snapshot runs, must have a unique index on the column alone, be `NOT NULL`, and in a
+sharded keyspace be the table's primary vindex column. Otherwise the source stops with
+`vitess.source.composite_primary_key`, `vitess.source.key_column_not_unique`,
+`vitess.source.ordering_column_not_unique` or `vitess.source.key_uniqueness_unknown`, and
+the destination with `vitess.destination.key_column_not_unique` or
+`vitess.destination.key_uniqueness_unknown`. **v0.2.2 is the version to use.** A pipeline
+on such a table stops at open after the upgrade; point the key and ordering columns at a
+column that is unique on its own. A destination fed by an affected pipeline may be missing
+rows: re-snapshot into a clean target. v0.2.2 was published on December 22, 2026.
+
+The connector registry serves v0.2.2, and also v0.2.0, which does not work as a plugin
+under Conduit at all. Install or pin v0.2.2:
 
 ```shell
-conduit connectors install vitess
+conduit connectors install vitess@0.2.2
 ```
 
-Vitess is in the connector registry as a community connector. `tabletType` defaults to
-`primary` from v0.2.0, whatever the parameter table below says for v0.2.0. Upgrading
-from v0.1.x? Read the [v0.2.0 release post](/changelog/2026-12-21-connector-releases-vitess-postgres-http)
-first: some configurations and saved positions that v0.1.x accepted are refused at
-open, and a position reset with `snapshot: false` loses the changes made while the
-pipeline was stopped.
+and reference it in a pipeline as `standalone:vitess@v0.2.2`.
+
+v0.2.2 fixes the composite-key loss but is still exposed to
+[conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) (open, no fix yet), and
+so are v0.2.1 and v0.2.0; #200 does not change how the source detects its first start. The
+case: a Vitess source that ran under a Conduit version without lifecycle events, or under
+a plugin that answered the lifecycle call with `Unimplemented`, and never had a record
+acknowledged. When it later starts under a Conduit version that sends lifecycle events,
+Conduit sends "created" again. The source takes that as its first start and does not
+refuse with `vitess.source.start_position_lost`. With `snapshot: false` it starts from the
+present and loses every change made since it really started; with the snapshot on it
+snapshots again and loses the deletes made since then.
+
+Until Conduit fixes #3816: before you upgrade Conduit or move a source to Vitess v0.2.x,
+check that each Vitess source has acknowledged at least one record, so that it has a
+stored position (`sourceState.position` in `GET /v1/connectors/{id}` is not empty). A
+source with a stored position resumes from it: a Conduit version with
+[conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) sends it no "created"
+event, and on earlier versions the source ignores "created" when it opens with a position.
+A source with no stored position is exposed; let it acknowledge a record before the
+upgrade.
+
+Upgrading from v0.1.x? Read the [v0.2.0 release post](/changelog/2026-12-21-connector-releases-vitess-postgres-http)
+first: some configurations and saved positions that v0.1.x accepted are refused at open,
+and a position reset with `snapshot: false` loses the changes made while the pipeline
+was stopped. `tabletType` defaults to `primary` from v0.2.0, whatever the parameter table
+below says for v0.2.0.
 
 :::

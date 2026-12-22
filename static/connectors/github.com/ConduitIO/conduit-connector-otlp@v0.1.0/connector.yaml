@@ -1,0 +1,214 @@
+version: "1.0"
+specification:
+  name: otlp
+  summary: OpenTelemetry (OTLP) logs receiver for Conduit.
+  description: |-
+    Receives OTLP logs over gRPC and HTTP and answers each export only after Conduit
+    has acknowledged every record in it, so the sender's queue and retry
+    window cover a Conduit outage. One record per LogRecord, with its resource
+    and scope.
+  version: v0.1.0
+  author: Meroxa, Inc.
+  source:
+    parameters:
+      - name: sender.profile
+        description: |-
+          SenderProfile declares what sends to this receiver:
+          `collector-persistent-queue` (an OpenTelemetry Collector whose
+          sending_queue has storage, admitted), `collector-memory-queue` or
+          `sdk` (refused unless sender.allowVolatileQueue is set: they lose
+          undelivered data on restart).
+        type: string
+        default: ""
+        validations:
+          - type: required
+            value: ""
+      - name: ackTimeout
+        description: |-
+          AckTimeout is how long an export waits for its records to be
+          acknowledged before it is answered UNAVAILABLE (the records stay in
+          flight; the sender's retry may duplicate them). Zero takes half of
+          sender.exportTimeout.
+        type: duration
+        default: ""
+        validations: []
+      - name: address
+        description: Address is the gRPC listen address (host:port). OTLP/gRPC uses 4317.
+        type: string
+        default: 127.0.0.1:4317
+        validations: []
+      - name: allowUnauthenticated
+        description: |-
+          AllowUnauthenticated accepts requests without a token. Only on a
+          loopback address.
+        type: bool
+        default: ""
+        validations: []
+      - name: auth.bearer.tokens
+        description: |-
+          AuthBearerTokens are the accepted bearer tokens (`authorization: Bearer
+          <token>`). Several allow rotation. Required unless allowUnauthenticated
+          is set on a loopback address. A request without a valid token is
+          answered UNAVAILABLE, not UNAUTHENTICATED, because a Collector drops
+          data on UNAUTHENTICATED.
+        type: string
+        default: ""
+        validations: []
+      - name: http.address
+        description: |-
+          HTTPAddress is the OTLP/HTTP listen address (host:port; POST
+          /v1/logs, protobuf or OTLP/JSON, gzip or not). OTLP/HTTP uses 4318.
+          `none` turns HTTP intake off.
+        type: string
+        default: 127.0.0.1:4318
+        validations: []
+      - name: maxConcurrentStreams
+        description: |-
+          MaxConcurrentStreams bounds the requests read at once, and so memory
+          (about 4.5 times the request size each).
+        type: int
+        default: "4"
+        validations: []
+      - name: maxPendingBytes
+        description: MaxPendingBytes bounds the payload bytes waiting for acknowledgment.
+        type: int
+        default: "536870912"
+        validations: []
+      - name: maxPendingRecords
+        description: |-
+          MaxPendingRecords bounds the records waiting for acknowledgment. A
+          request that does not fit is answered UNAVAILABLE.
+        type: int
+        default: "100000"
+        validations: []
+      - name: maxRequestBytes
+        description: |-
+          MaxRequestBytes is the largest request accepted (decompressed). A
+          larger one is answered UNAVAILABLE with otlp.request_too_large; the
+          sender keeps it and retries, so raising this within the sender's retry
+          window loses nothing.
+        type: int
+        default: "67108864"
+        validations: []
+      - name: maxRequestHardCap
+        description: |-
+          MaxRequestHardCap is the gRPC library's limit, at least
+          maxRequestBytes. A request over it is refused by the library before the
+          receiver sees it; the sender drops it, and the source stops with
+          otlp.request_over_hard_cap.
+        type: int
+        default: "268435456"
+        validations: []
+      - name: minSenderRetryWindow
+        description: MinSenderRetryWindow is the shortest retry window accepted (floor 15m).
+        type: duration
+        default: 1h
+        validations: []
+      - name: payload.format
+        description: |-
+          PayloadFormat is how each record's payload encodes its LogRecord with
+          its resource and scope: `otlp-json` (exact by the OTLP/JSON rules) or
+          `otlp-proto`. A record with a string that is not valid UTF-8 is always
+          `otlp-proto` (metadata otlp.invalid_utf8).
+        type: string
+        default: otlp-json
+        validations:
+          - type: inclusion
+            value: otlp-json,otlp-proto
+      - name: sender.allowVolatileQueue
+        description: |-
+          SenderAllowVolatileQueue admits a sender that keeps undelivered data in
+          memory (collector-memory-queue, sdk). That data is lost when the sender
+          restarts or gives up.
+        type: bool
+        default: ""
+        validations: []
+      - name: sender.exportTimeout
+        description: |-
+          SenderExportTimeout is the sender's exporter timeout (the Collector's
+          `timeout`, 5s by default). ackTimeout must be below it.
+        type: duration
+        default: 5s
+        validations: []
+      - name: sender.retryWindow
+        description: |-
+          SenderRetryWindow is the Collector's retry_on_failure.max_elapsed_time:
+          a duration, or `unlimited` for max_elapsed_time: 0 (retry forever).
+          The Collector deletes a queued item when it runs out, persistent queue
+          or not, so it must be `unlimited` or at least minSenderRetryWindow.
+          `0` is refused. Its default, 5m, is refused.
+        type: string
+        default: ""
+        validations: []
+      - name: tls.certFile
+        description: TLSCertFile and TLSKeyFile enable TLS (both or neither).
+        type: string
+        default: ""
+        validations: []
+      - name: tls.keyFile
+        description: TLSKeyFile is the TLS private key file.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.batch.delay
+        description: |-
+          Maximum delay before an incomplete batch is read from the source. 0
+          returns what is already queued without waiting.
+        type: duration
+        default: "0"
+        validations: []
+      - name: sdk.batch.size
+        description: Maximum size of batch before it gets read from the source.
+        type: int
+        default: "100"
+        validations:
+          - type: greater-than
+            value: "-1"
+      - name: sdk.schema.context.enabled
+        description: |-
+          Specifies whether to use a schema context name. If set to false, no schema context name will
+          be used, and schemas will be saved with the subject name specified in the connector
+          (not safe because of name conflicts).
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.context.name
+        description: |-
+          Schema context name to be used. Used as a prefix for all schema subject names.
+          If empty, defaults to the connector ID.
+        type: string
+        default: ""
+        validations: []
+      - name: sdk.schema.extract.key.enabled
+        description: Whether to extract and encode the record key with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.key.subject
+        description: |-
+          The subject of the key schema. If the record metadata contains the field
+          "opencdc.collection" it is prepended to the subject name and separated
+          with a dot.
+        type: string
+        default: key
+        validations: []
+      - name: sdk.schema.extract.payload.enabled
+        description: Whether to extract and encode the record payload with a schema.
+        type: bool
+        default: "true"
+        validations: []
+      - name: sdk.schema.extract.payload.subject
+        description: |-
+          The subject of the payload schema. If the record metadata contains the
+          field "opencdc.collection" it is prepended to the subject name and
+          separated with a dot.
+        type: string
+        default: payload
+        validations: []
+      - name: sdk.schema.extract.type
+        description: The type of the payload schema.
+        type: string
+        default: avro
+        validations:
+          - type: inclusion
+            value: avro

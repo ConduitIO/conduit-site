@@ -1,0 +1,268 @@
+---
+IMPORTANT: This file was generated using src/connectorgen/main.go. DO NOT EDIT.
+
+title: "syslog"
+description: "Syslog source over RELP, TCP, TLS and UDP; parses RFC 5424, RFC 3164 or raw."
+---
+
+import ReactDiffViewer from 'react-diff-viewer';
+import Chip from '@mui/material/Chip';
+import Box from "@mui/system/Box";
+import Tabs from '@theme/Tabs';
+import TabItem from '@theme/TabItem';
+import GitHubIcon from '@mui/icons-material/GitHub';
+import IconButton from '@mui/material/IconButton';
+import Stack from '@mui/material/Stack';
+import Link from '@mui/material/Link';
+import StarIcon from '@mui/icons-material/Star';
+import Tooltip from '@mui/material/Tooltip';
+
+# syslog
+
+<Box sx={{
+  display: 'flex',
+  alignItems: 'center',
+  gap: 2,
+  marginBottom: 4,
+  borderRadius: 1,
+  padding: 2,
+  backgroundColor: 'rgba(0, 0, 0, 0.03)'
+}}>
+  {/* Author info */}
+  <Box sx={{ display: 'flex', alignItems: 'center', gap: 1 }}>
+    <span>Author: Meroxa, Inc.</span>
+    <Tooltip title="Created by the Conduit team">
+      <img src='/img/conduit/conduit-ring.png' width='18' alt="Conduit team logo" />
+    </Tooltip>
+  </Box>
+
+  {/* Divider */}
+  <Box sx={{ borderLeft: '1px solid rgba(0, 0, 0, 0.12)', height: 24 }} />
+
+  {/* GitHub link */}
+  <Link
+    href="https://github.com/ConduitIO/conduit-connector-syslog"
+    target="_blank"
+    sx={{
+      display: 'flex',
+      alignItems: 'center',
+      gap: 0.5,
+      color: 'inherit',
+      textDecoration: 'none',
+      '&:hover': {
+        textDecoration: 'underline'
+      }
+    }}
+  >
+    <GitHubIcon sx={{ fontSize: '1.5rem' }} />
+  </Link>
+
+  {/* Stars */}
+  <Chip
+    icon={<StarIcon sx={{ fontSize: '1rem' }} />}
+    label="0"
+    size="small"
+    sx={{ height: 24 }}
+  />
+</Box>
+
+## Latest release
+
+- [conduit-connector-syslog_0.1.2_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Darwin_arm64.tar.gz)
+- [conduit-connector-syslog_0.1.2_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Darwin_x86_64.tar.gz)
+- [conduit-connector-syslog_0.1.2_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Linux_arm64.tar.gz)
+- [conduit-connector-syslog_0.1.2_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Linux_i386.tar.gz)
+- [conduit-connector-syslog_0.1.2_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Linux_x86_64.tar.gz)
+- [conduit-connector-syslog_0.1.2_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Windows_arm64.tar.gz)
+- [conduit-connector-syslog_0.1.2_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Windows_i386.tar.gz)
+- [conduit-connector-syslog_0.1.2_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Windows_x86_64.tar.gz)
+- [syslog_v0.1.2_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_amd64.tar.gz)
+- [syslog_v0.1.2_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_amd64.tar.gz.sigstore.json)
+- [syslog_v0.1.2_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_arm64.tar.gz)
+- [syslog_v0.1.2_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_arm64.tar.gz.sigstore.json)
+- [syslog_v0.1.2_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_amd64.tar.gz)
+- [syslog_v0.1.2_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_amd64.tar.gz.sigstore.json)
+- [syslog_v0.1.2_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_arm64.tar.gz)
+- [syslog_v0.1.2_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_arm64.tar.gz.sigstore.json)
+
+## Description
+
+A syslog source. RELP answers each message only after the pipeline acked
+its record; TCP, TLS and UDP have no acknowledgment. Every transport opens
+only with the setting that names what it can lose: RELP with
+transport.allowSenderWindowLoss (a sender restart loses its unacknowledged
+window), TCP, TLS and UDP with transport.allowUnacknowledged (a Conduit
+crash loses what was read and not yet acked). See the README.
+
+## Source Parameters
+
+```yaml
+version: 2.2
+pipelines:
+  - id: example
+    status: running
+    connectors:
+      - id: example-source
+        type: source
+        plugin: "syslog"
+        name: example-source
+        settings:
+          # ListenAddr is the host:port the listener binds to.
+          # Type: string
+          listen.addr: ""
+          # Transport is the listener: `tcp` (RFC 6587), `tls` (RFC 5425), `udp`
+          # (RFC 5426) or `relp`. TCP, TLS and UDP have no acknowledgment to the
+          # sender, so a Conduit crash loses what was read and not yet acked:
+          # they open only with transport.allowUnacknowledged. RELP answers each
+          # message only after its record is acked, but a RELP sender loses its
+          # unacknowledged window when it restarts: it opens only with
+          # transport.allowSenderWindowLoss.
+          # Type: string
+          transport: ""
+          # Format is the message format: `rfc5424`, `rfc3164` or `raw` (the
+          # message bytes as they arrived, unparsed).
+          # Type: string
+          format: "rfc5424"
+          # Framing splits a TCP or TLS stream into messages: `octet-counting`
+          # (each message is prefixed with its length) or `non-transparent` (a
+          # LF ends a message). Ignored for UDP, where a datagram is one
+          # message.
+          # Type: string
+          framing: "octet-counting"
+          # AllowNonTransparent admits non-transparent framing. A message that
+          # contains a LF is split: the continuation fragment has no <PRI>
+          # header and fails with syslog.frame_invalid (see parse), but the head
+          # fragment cannot be told apart from a whole message and goes
+          # downstream truncated.
+          # Type: bool
+          framing.allowNonTransparent: "false"
+          # MaxInFlight is how many records may wait to be read by the pipeline.
+          # When it is reached a TCP or TLS listener stops reading (back
+          # pressure); a UDP socket buffer fills and the kernel drops, which is
+          # counted.
+          # Type: int
+          maxInFlight: "10000"
+          # MaxMessageBytes is the largest message accepted. A longer frame or
+          # datagram fails with syslog.frame_invalid.
+          # Type: int
+          maxMessageBytes: "65536"
+          # MetricsAddr, when set, serves the source's counters in Prometheus
+          # text format on http://<addr>/metrics, among them
+          # conduit_syslog_udp_socket_overflow_total. A standalone connector has
+          # no other way to export a metric.
+          # Type: string
+          metrics.addr: ""
+          # MinSenderRetryWindow is the shortest retry window accepted; it
+          # cannot be set below 15m.
+          # Type: duration
+          minSenderRetryWindow: "1h"
+          # Parse is what happens to a message that fails framing or parsing.
+          # `strict` stops the pipeline with syslog.parse_failed or
+          # syslog.frame_invalid: a source cannot send a record to the DLQ, and
+          # stopping is the only way to never pass a bad message on as if it
+          # were good. `raw-on-failure` passes the raw bytes on with the
+          # metadata key syslog.parse.error, which an `error` processor with a
+          # condition can send to the DLQ. Nothing is dropped in either mode.
+          # Type: string
+          parse: "strict"
+          # RFC3164Timezone is the IANA time zone of RFC 3164 timestamps.
+          # Type: string
+          rfc3164.timezone: "UTC"
+          # RFC3164Year is the year of RFC 3164 timestamps, which have none. 0
+          # uses the year at receipt, corrected across a new year.
+          # Type: int
+          rfc3164.year: "0"
+          # SenderProfile declares the RELP sender: `rsyslog-disk-queue` (a pure
+          # disk queue, queue.type="Disk") or `custom`. Required for RELP.
+          # `rsyslog-disk-assisted-queue` and `rsyslog-memory-queue` are refused
+          # with syslog.sender_cannot_replay: both lose queued messages when
+          # rsyslog is killed.
+          # Type: string
+          sender.profile: ""
+          # SenderQueue is the `custom` sender's queue: `disk` (every queued
+          # message on disk), `disk-assisted` or `memory`. Only `disk` is
+          # admitted.
+          # Type: string
+          sender.queue: ""
+          # SenderRetryUnbounded declares that the `custom` sender retries
+          # without limit.
+          # Type: bool
+          sender.retryUnbounded: "false"
+          # SenderRetryWindow is how long the `custom` sender keeps retrying.
+          # Type: duration
+          sender.retryWindow: "0s"
+          # TLSCertFile is the server certificate for `transport: tls`.
+          # Type: string
+          tls.certFile: ""
+          # TLSClientCAFile, when set, requires client certificates that chain
+          # to it.
+          # Type: string
+          tls.clientCAFile: ""
+          # TLSKeyFile is the private key for tls.certFile.
+          # Type: string
+          tls.keyFile: ""
+          # AllowSenderWindowLoss admits RELP. The source sends the RELP
+          # response for a message only after the pipeline acked its record, so
+          # a Conduit crash or a network break loses nothing: the sender resends
+          # every unanswered message once it next has a message to send. A
+          # restart of the sender itself does lose data: every message in its
+          # RELP send window, up to the sender's windowSize messages per
+          # restart, whatever its queue type (verified against rsyslog 8.2610.0,
+          # see docs/premises.md). While the pipeline is behind, that window is
+          # full. Without this setting RELP is refused with
+          # syslog.relp_window_unprotected.
+          # Type: bool
+          transport.allowSenderWindowLoss: "false"
+          # AllowUnacknowledged admits TCP, TLS and UDP. With it, records that
+          # were read but not yet acked are lost when Conduit crashes, and with
+          # UDP, datagrams dropped in the network are lost without a trace; only
+          # drops in the socket buffer are counted
+          # (conduit_syslog_udp_socket_overflow_total).
+          # Type: bool
+          transport.allowUnacknowledged: "false"
+          # UDPReadBufferBytes sets SO_RCVBUF on the UDP socket; 0 keeps the
+          # system default.
+          # Type: int
+          udp.readBufferBytes: "0"
+          # Maximum delay before an incomplete batch is read from the source. 0
+          # returns what is already queued without waiting.
+          # Type: duration
+          sdk.batch.delay: "0"
+          # Maximum size of batch before it gets read from the source.
+          # Type: int
+          sdk.batch.size: "100"
+          # Specifies whether to use a schema context name. If set to false, no
+          # schema context name will be used, and schemas will be saved with the
+          # subject name specified in the connector (not safe because of name
+          # conflicts).
+          # Type: bool
+          sdk.schema.context.enabled: "true"
+          # Schema context name to be used. Used as a prefix for all schema
+          # subject names. If empty, defaults to the connector ID.
+          # Type: string
+          sdk.schema.context.name: ""
+          # Whether to extract and encode the record key with a schema.
+          # Type: bool
+          sdk.schema.extract.key.enabled: "true"
+          # The subject of the key schema. If the record metadata contains the
+          # field "opencdc.collection" it is prepended to the subject name and
+          # separated with a dot.
+          # Type: string
+          sdk.schema.extract.key.subject: "key"
+          # Whether to extract and encode the record payload with a schema.
+          # Type: bool
+          sdk.schema.extract.payload.enabled: "true"
+          # The subject of the payload schema. If the record metadata contains
+          # the field "opencdc.collection" it is prepended to the subject name
+          # and separated with a dot.
+          # Type: string
+          sdk.schema.extract.payload.subject: "payload"
+          # The type of the payload schema.
+          # Type: string
+          sdk.schema.extract.type: "avro"
+```
+
+## Destination Parameters
+
+Connector syslog does not implement a destination.
+
