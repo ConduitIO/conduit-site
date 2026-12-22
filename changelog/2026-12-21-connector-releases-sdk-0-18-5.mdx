@@ -1,18 +1,21 @@
 ---
 slug: '2026-12-21-connector-releases-sdk-0-18-5'
-title: 'Connector releases: Postgres v0.28.4, MySQL v0.7.2, Vitess v0.2.1, OTLP v0.1.0 and the SDK v0.18.5 rebuilds'
+title: 'Connector releases of December 21: Postgres v0.28.4, MySQL v0.7.2, Vitess v0.2.1, Kinesis v0.3.0, SQS v0.4.0, OTLP v0.1.0 and the SDK v0.18.4 and v0.18.5 rebuilds'
 draft: false
 toc_max_heading_level: 4
-tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, s3, clickhouse, elasticsearch, pgvector, nats, otlp, bento, snowflake, dynamodb, pulsar, rabbitmq, salesforce, sdk]
+tags: [conduit, connector, release, connector-release, postgres, mysql, vitess, s3, clickhouse, elasticsearch, pgvector, nats, otlp, bento, snowflake, dynamodb, pulsar, rabbitmq, salesforce, kinesis, sqs, kafka, file, generator, log, http, mongo, redis, syslog, sdk]
 ---
 
-Connector SDK v0.18.5 is out, and sixteen connector releases follow it. **Vitess v0.2.1 has a known data-loss bug on
-tables with a composite or non-unique key; do not use it. v0.2.2 is the version to use.** Postgres v0.28.4 and MySQL
+Twenty-eight connector releases came out on December 21, on connector SDK v0.18.4 or v0.18.5. **Vitess v0.2.1 has a
+known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2 is the version to use.**
+**Kinesis v0.3.0 has known data-loss gaps, including a crash window in Conduit
+([conduit#3813](https://github.com/ConduitIO/conduit/issues/3813)); the fixes are pending.** Postgres v0.28.4 and MySQL
 v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
 create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
-turns TLS back on for `insecureSkipVerify: true`. OTLP v0.1.0 is a new connector, and Bento v0.1.0 is a new preview
-connector that is not in the registry. The rest are rebuilds on SDK v0.18.5 that change what happens when a pipeline
-stops.
+turns TLS back on for `insecureSkipVerify: true`. Kinesis v0.3.0 makes its position per shard, and SQS v0.4.0 stops
+crashing on Binary attributes and keeps attribute types. OTLP v0.1.0 is a new connector, and Bento v0.1.0 is a new preview
+connector that is not in the registry. The rest are rebuilds on SDK v0.18.4 or v0.18.5 that change what happens
+when a pipeline stops.
 
 <!--truncate-->
 
@@ -33,8 +36,9 @@ stops.
 **Known issue.** The connector's `Teardown` can still run while an `Ack` call is stuck
 ([#455](https://github.com/ConduitIO/conduit-connector-sdk/issues/455)). Records can be read again; nothing is lost.
 
-Every connector below except pgvector, which has no source, gets this contract. A normal stop does not change for a
-source whose read returns when its context ends.
+The releases below on SDK v0.18.5, except pgvector, which has no source, get this contract; those on v0.18.4 (Kinesis,
+SQS, Kafka, File, Generator, Log, HTTP, Mongo, Redis, Syslog) have it only with read-ahead batching on. A normal stop
+does not change for a source whose read returns when its context ends.
 
 ### Vitess v0.2.1
 
@@ -156,7 +160,8 @@ delete and a create. Updates that keep the key are unchanged.
 
 ### Salesforce v0.5.5
 
-[v0.5.5](https://github.com/conduitio-labs/conduit-connector-salesforce/releases/tag/v0.5.5)
+[v0.5.5](https://github.com/conduitio-labs/conduit-connector-salesforce/releases/tag/v0.5.5) ·
+[Connector page](/docs/using/connectors/list/salesforce)
 
 **Breaking or behaviour changes.**
 - **`insecureSkipVerify: true` used to switch TLS off**, so the gRPC connection, the token and the records went
@@ -254,3 +259,167 @@ beside it after a minute.
 
 Dependency release: SDK v0.18.2 to v0.18.5, `conduit-commons` v0.14.0 and `grpc` v1.86.0. The connector is a
 destination only, so the SDK's source changes do not apply. No change to behaviour, options or error codes.
+
+### Kinesis v0.3.0
+
+[v0.3.0](https://github.com/conduitio-labs/conduit-connector-kinesis/releases/tag/v0.3.0) ·
+[Connector page](/docs/using/connectors/list/kinesis)
+
+:::danger Known data-loss gaps
+
+The fixes for these gaps are pending in [#659](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/659)
+(v0.3.1, not released). None of them is fixed in v0.3.0.
+- **Crash window ([conduit#3813](https://github.com/ConduitIO/conduit/issues/3813)).** If Conduit is killed (`kill -9`
+  or a crash, not a graceful stop) within about one second of a pipeline's first start, a `startFromLatest: true`
+  source with no saved position starts at the tip again and skips every unacknowledged record written since the first
+  start. The amount has no bound. The connector cannot close this window. The fix is in Conduit:
+  [conduit#3814](https://github.com/ConduitIO/conduit/pull/3814) is merged on `main` but is not in a Conduit release
+  yet, and #659 does not change it.
+- **Connectors with no last active config**, created by a Conduit version without lifecycle events and not started
+  since, look like a first start. With `startFromLatest: true` and no saved position the source starts at the tip once
+  and loses every unacknowledged record; with `false` it starts at the oldest record and loses records only if Conduit
+  was down for longer than the stream's retention period. Tracked in conduit#3813.
+- **Host clock.** A `startFromLatest: true` pipeline takes its start point from the Conduit host's clock. A host clock
+  more than 5 seconds ahead of AWS skips records on shards with no acknowledged record.
+- **Expired resume points.** If Kinesis serves an expired sequence number from its oldest record instead of rejecting
+  it, records that expired during the downtime are lost without `kinesis.position_expired`.
+- **Shards with no record to resume at** are not checked against the retention period, so downtime longer than the
+  retention period can lose records that expired before they were read.
+
+:::
+
+**Breaking or behaviour changes.**
+- **The position is per shard** ([#658](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/658)).
+  v0.2.x saved one sequence number and resumed every shard from it, so a restart of a multi-shard stream failed on
+  LocalStack and, on AWS, could skip or repeat records. A v0.2.x position is migrated only for a single-shard stream;
+  otherwise the source refuses it with `kinesis.legacy_position_ambiguous` or `kinesis.legacy_position_shard_mismatch`.
+  Reset the position to continue.
+- **A restart before the first acknowledgement is refused** with `kinesis.start_position_lost` when the source started
+  from the tip, instead of starting from the tip again, except in the crash window above.
+- New codes: `kinesis.position_invalid`, `kinesis.position_version_unsupported`, `kinesis.shard_missing`,
+  `kinesis.position_expired`, `kinesis.position_regression`.
+
+**What changed**
+- An ended or expired subscription resubscribed at `LATEST`, skipping everything written in between. It now resumes
+  after the last record handed to Conduit ([#657](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/657)).
+- SDK v0.18.4. Teardown no longer hangs on a full buffer, stops listeners before it deregisters the consumer, and a
+  failed open no longer leaks the consumer in AWS. One Kinesis client per shard removes a data race in the event-stream
+  decoder.
+- Batching stays off by default (`sdk.batch.size` and `sdk.batch.delay` are 0).
+
+**Upgrade steps**
+- Rolling back to v0.2.x fails at start, because v0.2.x cannot parse a v0.3.0 position. Discard the saved position to
+  roll back.
+
+### SQS v0.4.0
+
+[v0.4.0](https://github.com/conduitio-labs/conduit-connector-sqs/releases/tag/v0.4.0) ·
+[Connector page](/docs/using/connectors/list/sqs)
+
+**Breaking or behaviour changes.** Record metadata changes, so this is a minor release. No configuration or position
+change.
+- **Binary attributes no longer crash the source** ([#695](https://github.com/conduitio-labs/conduit-connector-sqs/pull/695)).
+  Up to v0.3.2 a message with a `Binary` attribute panicked the plugin; SQS redelivered it and the pipeline
+  crash-looped on it. Nothing was lost, but nothing behind it was read.
+- **Attribute types are kept.** `Number`, `Binary` and labelled attributes get an extra metadata key
+  `sqs.dataType.<name>` with the full DataType, and `Binary` values arrive as standard base64. Plain `String`
+  attributes are unchanged. The destination writes attributes back with their type, so an SQS-to-SQS pipeline keeps
+  every attribute byte for byte.
+- **The source fails closed** on an attribute it cannot represent (unknown or nil DataType, missing value, list
+  values, a name starting with `sqs.dataType.`) with `sqs.unsupported_message_attribute`, and on a message without
+  `MessageId`, `ReceiptHandle` or `Body` with `sqs.malformed_message`. The message is not deleted, so the pipeline
+  stops on it each time SQS redelivers it. Give the queue a redrive policy (`maxReceiveCount`) or delete the message.
+  With `aws.maxNumberOfMessages` above 1, healthy messages received in the same call are not deleted either; on a FIFO
+  queue the message blocks its group.
+- **The destination fails closed** before it sends anything in a call: `sqs.too_many_message_attributes` (more than
+  10), `sqs.invalid_binary_attribute`, `sqs.invalid_data_type`. Conduit adds two metadata keys to every record, so an
+  SQS-to-SQS pipeline forwards at most 8 of a message's own attributes. Drop keys with `field.exclude`.
+
+**What changed**
+- SDK v0.18.4. The source keeps passthrough as its default.
+
+**Upgrade steps**
+- Consumers of record metadata: expect the new keys and base64 `Binary` values. Rolling back to v0.3.2 needs no
+  migration, but v0.3.2 crashes on Binary attributes again.
+
+### Kafka v0.21.1, File v0.14.1, Generator v0.11.2, Log v0.9.2
+
+[Kafka v0.21.1](https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.21.1) ·
+[File v0.14.1](https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.14.1) ·
+[Generator v0.11.2](https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.11.2) ·
+[Log v0.9.2](https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.9.2)
+
+All four move to SDK v0.18.4. No configuration, position or record-format change, and rolling back to the previous
+patch release is safe. Conduit v0.23 bundles Kafka v0.21.0, File v0.14.0, Generator v0.11.0 and Log v0.9.0 as built-in
+connectors; install the standalone plugin to get these releases.
+- **Kafka:** the offset-commit flusher was tied only to the `Open` context and could outlive the consumer. The consumer's
+  `Close` now stops it before the final commit. Offsets are still committed only after the record is acknowledged.
+- **File:** tests pin the source's behaviour under the new `Teardown` contract. Registry binaries now report their
+  version: the v0.14.0 registry binary reported `(devel)`, so a pipeline that pinned `standalone:file@v0.14.0` did not
+  match it. A single `read` on a stalled filesystem (a hung NFS mount) can outlast the 30-second wait; nothing is
+  acknowledged then.
+- **Generator:** the source code is unchanged; tests check that every wait in `Read` returns on cancellation.
+- **Log:** a destination only, so the SDK's source changes do not apply.
+
+### HTTP v0.7.3
+
+[v0.7.3](https://github.com/ConduitIO/conduit-connector-http/releases/tag/v0.7.3) ·
+[Connector page](/docs/using/connectors/list/http)
+
+**What changed**
+- SDK v0.18.4 ([#124](https://github.com/ConduitIO/conduit-connector-http/pull/124)).
+- In poll mode, `script.getRequestData`, `script.parseResponse` and the script's top-level code are interrupted when
+  the source stops. A script that looped or ran long used to hold up `Teardown`; a top-level `while(true){}` kept `Open`
+  from ever returning, and now fails it with an error ending in `script interrupted: context canceled`. An interrupted
+  read returns nothing, so nothing is acknowledged. Webhook mode and the destination are unchanged.
+
+**Upgrade steps**
+- None. Rolling back to v0.7.2 is safe.
+
+### Mongo v0.4.1
+
+[v0.4.1](https://github.com/ConduitIO/conduit-connector-mongo/releases/tag/v0.4.1) ·
+[Connector page](/docs/using/connectors/list/mongo)
+
+**What changed**
+- SDK v0.18.4 ([#229](https://github.com/ConduitIO/conduit-connector-mongo/pull/229)).
+- `Read` returns when its context is cancelled; it used to ignore the cancel and could take its full 30-second call
+  limit. A caller's deadline is still ignored on purpose, because a deadline inside a `getMore` ends the change stream.
+- A failed `Open` kills the change stream cursor it created, and `Teardown` after a failed `Open` no longer panics.
+- Tested on MongoDB 7.0 and 8.0 replica sets; sharded clusters and Atlas were not run.
+
+**Upgrade steps**
+- Rolling back to v0.4.0 is safe. **Do not roll back below v0.4.0:** v0.3.1 drops `replace` events, goes silent after a
+  collection drop or rename, and can skip documents.
+
+### Redis v0.4.1
+
+[v0.4.1](https://github.com/ConduitIO/conduit-connector-redis/releases/tag/v0.4.1) ·
+[Connector page](/docs/using/connectors/list/redis)
+
+**What changed**
+- SDK v0.18.4 ([#225](https://github.com/ConduitIO/conduit-connector-redis/pull/225)), and four waits on the Redis server
+  that could not be stopped now end when the source stops: the `TYPE` check in `Open`, the stream-mode polling round
+  trip, the pub/sub listener, and the watcher a failed `Open` left running. A server that accepted the connection and
+  stopped answering could hold `Open` or a stop indefinitely.
+- In stream mode a reply that arrives as the source stops is dropped and read again on the next run; nothing is lost.
+  In pub/sub mode that message is lost, as pub/sub mode already allows (`pubsub.allowMessageLoss: true`).
+
+**Upgrade steps**
+- None. Rolling back to v0.4.0 is safe.
+
+### Syslog v0.1.2
+
+[v0.1.2](https://github.com/ConduitIO/conduit-connector-syslog/releases/tag/v0.1.2) ·
+[Connector page](/docs/using/connectors/list/syslog)
+
+**What changed**
+- SDK v0.18.4 ([#13](https://github.com/ConduitIO/conduit-connector-syslog/pull/13)).
+- A failed `Open` stops the goroutines it started. Under Conduit this leak never happened; only code that drives the
+  connector directly was affected.
+- New code `syslog.source_closed`: `Open` on a source instance that was torn down, or whose earlier `Open` failed.
+  Conduit never reopens an instance.
+- RELP still answers a message only after its record is acknowledged.
+
+**Upgrade steps**
+- None. Rolling back to v0.1.1 is safe.

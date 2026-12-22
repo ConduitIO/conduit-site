@@ -152,6 +152,7 @@ func (cmd *CommandDocs) loadSpecifications(repo Repository) map[string]any {
 				owner+"/"+repoName, release.TagName)
 			continue
 		}
+		absolutizeDescriptionImages(specs, owner, repoName, release.TagName)
 
 		specifications[release.TagName] = specs
 		if release.IsLatest {

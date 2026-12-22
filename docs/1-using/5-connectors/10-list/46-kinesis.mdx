@@ -66,24 +66,37 @@ import Tooltip from '@mui/material/Tooltip';
   />
 </Box>
 
+:::danger Known data-loss gaps in v0.3.0
+
+v0.3.0 has known gaps that can skip records. Their fixes are pending in
+[#659](https://github.com/conduitio-labs/conduit-connector-kinesis/pull/659) (v0.3.1, not released). The worst is a
+crash window in Conduit ([conduit#3813](https://github.com/ConduitIO/conduit/issues/3813)): if Conduit is killed
+within about one second of a pipeline's first start, a `startFromLatest: true` source with no saved position starts at
+the tip again and skips every unacknowledged record written since the first start. Its Conduit fix
+([conduit#3814](https://github.com/ConduitIO/conduit/pull/3814)) is not in a Conduit release yet. A host clock ahead of
+AWS, expired resume points and downtime longer than the stream's retention period can also lose records. See the
+[release post](/changelog/2026-12-21-connector-releases-sdk-0-18-5) for each gap.
+
+:::
+
 ## Latest release
 
-- [conduit-connector-kinesis_0.2.2_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Darwin_arm64.tar.gz)
-- [conduit-connector-kinesis_0.2.2_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Darwin_x86_64.tar.gz)
-- [conduit-connector-kinesis_0.2.2_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Linux_arm64.tar.gz)
-- [conduit-connector-kinesis_0.2.2_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Linux_i386.tar.gz)
-- [conduit-connector-kinesis_0.2.2_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Linux_x86_64.tar.gz)
-- [conduit-connector-kinesis_0.2.2_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Windows_arm64.tar.gz)
-- [conduit-connector-kinesis_0.2.2_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Windows_i386.tar.gz)
-- [conduit-connector-kinesis_0.2.2_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/conduit-connector-kinesis_0.2.2_Windows_x86_64.tar.gz)
-- [kinesis_v0.2.2_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_darwin_amd64.tar.gz)
-- [kinesis_v0.2.2_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_darwin_amd64.tar.gz.sigstore.json)
-- [kinesis_v0.2.2_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_darwin_arm64.tar.gz)
-- [kinesis_v0.2.2_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_darwin_arm64.tar.gz.sigstore.json)
-- [kinesis_v0.2.2_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_linux_amd64.tar.gz)
-- [kinesis_v0.2.2_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_linux_amd64.tar.gz.sigstore.json)
-- [kinesis_v0.2.2_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_linux_arm64.tar.gz)
-- [kinesis_v0.2.2_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.2.2/kinesis_v0.2.2_linux_arm64.tar.gz.sigstore.json)
+- [conduit-connector-kinesis_0.3.0_Darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Darwin_arm64.tar.gz)
+- [conduit-connector-kinesis_0.3.0_Darwin_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Darwin_x86_64.tar.gz)
+- [conduit-connector-kinesis_0.3.0_Linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Linux_arm64.tar.gz)
+- [conduit-connector-kinesis_0.3.0_Linux_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Linux_i386.tar.gz)
+- [conduit-connector-kinesis_0.3.0_Linux_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Linux_x86_64.tar.gz)
+- [conduit-connector-kinesis_0.3.0_Windows_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Windows_arm64.tar.gz)
+- [conduit-connector-kinesis_0.3.0_Windows_i386.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Windows_i386.tar.gz)
+- [conduit-connector-kinesis_0.3.0_Windows_x86_64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Windows_x86_64.tar.gz)
+- [kinesis_v0.3.0_darwin_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_amd64.tar.gz)
+- [kinesis_v0.3.0_darwin_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_amd64.tar.gz.sigstore.json)
+- [kinesis_v0.3.0_darwin_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_arm64.tar.gz)
+- [kinesis_v0.3.0_darwin_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_arm64.tar.gz.sigstore.json)
+- [kinesis_v0.3.0_linux_amd64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_amd64.tar.gz)
+- [kinesis_v0.3.0_linux_amd64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_amd64.tar.gz.sigstore.json)
+- [kinesis_v0.3.0_linux_arm64.tar.gz](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_arm64.tar.gz)
+- [kinesis_v0.3.0_linux_arm64.tar.gz.sigstore.json](https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_arm64.tar.gz.sigstore.json)
 
 ## Description
 
@@ -124,9 +137,10 @@ pipelines:
           # been written.
           # Type: bool
           startFromLatest: ""
-          # Maximum delay before an incomplete batch is read from the source.
+          # Maximum delay before an incomplete batch is read from the source. 0
+          # returns what is already queued without waiting.
           # Type: duration
-          sdk.batch.delay: "0"
+          sdk.batch.delay: "0s"
           # Maximum size of batch before it gets read from the source.
           # Type: int
           sdk.batch.size: "0"

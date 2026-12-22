@@ -2239,6 +2239,194 @@
     "fork_count": 2,
     "releases": [
       {
+        "tag_name": "v0.14.1",
+        "name": "v0.14.1",
+        "body": "Moves to `conduit-connector-sdk` v0.18.4 and adds tests that pin the source's behaviour under the SDK's new Teardown contract. Registry binaries now report their real version. No configuration, position or record-format change.\n\n## What changed\n\n- **SDK v0.18.4** (from v0.18.2). At Teardown the SDK cancels the context given to `Open` and now waits for an in-flight `Open` and for the read-ahead goroutine, and only then calls the connector's `Teardown`. If they have not returned 30 s after cancellation, it returns `sdk.source.reader_not_stopped` and skips the connector's `Teardown`. `Open` after `Teardown` is refused. This source is not in passthrough mode by default (`sdk.batch.size` 100, `sdk.batch.delay` 0), so a read in flight is covered by the 30 s wait. The source's `Read` checks its context on every poll and its waits return on cancellation, in every phase: waiting for data, backoff, rotation and late-file reads. The new test covers the wait for data; the other phases rest on reading the code. ([#144](https://github.com/ConduitIO/conduit-connector-file/pull/144), [conduit-connector-sdk#449](https://github.com/ConduitIO/conduit-connector-sdk/issues/449))\n- An unterminated last line is still never emitted on stop; its position stays at the start of the line.\n- **Registry binaries report their version.** The registry build did not stamp the version, so the v0.14.0 binary served by the registry reported `(devel)`, and a pipeline that pinned `standalone:file@v0.14.0` did not match it. The registry build now passes the same version flag as the GitHub release build. The v0.14.0 registry artifact is unchanged. ([#143](https://github.com/ConduitIO/conduit-connector-file/pull/143))\n- The destination is unchanged.\n\n## Known gap, not in this connector\n\nWith `sdk.batch.size: 0` and `sdk.batch.delay: 0` (batching off; the default here is 100), the SDK calls `Read` directly. At Teardown it cancels the `Read` context, waits up to a minute for it, then calls the connector's `Teardown` even if `Read` is still running ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).\n\n## Not covered\n\nA single `read` or `stat` on the file cannot be interrupted. On a local disk it returns at once; on a filesystem that stalls (for example a hung NFS mount) a read can outlast the 30 s wait, and then Teardown returns `sdk.source.reader_not_stopped` and the file stays open until the process exits. Nothing is acknowledged in that case. Before this release, Teardown waited for such a read with no limit.\n\n## Other changes\n\n- `connector-publish-action` v1.0.8 ([#142](https://github.com/ConduitIO/conduit-connector-file/pull/142)); `conduit-commons` v0.14.0 and `grpc` v1.86.0 come with the SDK.\n\n## Upgrading\n\nNothing to do. Rolling back to v0.14.0 is safe; no state or format changed.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-file/compare/v0.14.0...v0.14.1\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:29:32Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-file/releases/tag/v0.14.1",
+        "assets": [
+          {
+            "name": "conduit-connector-file_0.14.1_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:34:08Z",
+            "updated_at": "2026-12-21T19:34:09Z",
+            "download_count": 1,
+            "size": 8011311
+          },
+          {
+            "name": "conduit-connector-file_0.14.1_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:34:09Z",
+            "updated_at": "2026-12-21T19:34:10Z",
+            "download_count": 1,
+            "size": 8667675
+          },
+          {
+            "name": "conduit-connector-file_0.14.1_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:34:08Z",
+            "updated_at": "2026-12-21T19:34:09Z",
+            "download_count": 1,
+            "size": 7636196
+          },
+          {
+            "name": "conduit-connector-file_0.14.1_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:34:06Z",
+            "updated_at": "2026-12-21T19:34:07Z",
+            "download_count": 1,
+            "size": 8106396
+          },
+          {
+            "name": "conduit-connector-file_0.14.1_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:34:08Z",
+            "updated_at": "2026-12-21T19:34:09Z",
+            "download_count": 1,
+            "size": 8461686
+          },
+          {
+            "name": "conduit-connector-file_0.14.1_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:34:06Z",
+            "updated_at": "2026-12-21T19:34:08Z",
+            "download_count": 1,
+            "size": 7733367
+          },
+          {
+            "name": "conduit-connector-file_0.14.1_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:34:06Z",
+            "updated_at": "2026-12-21T19:34:08Z",
+            "download_count": 1,
+            "size": 8450259
+          },
+          {
+            "name": "conduit-connector-file_0.14.1_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/conduit-connector-file_0.14.1_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:34:06Z",
+            "updated_at": "2026-12-21T19:34:08Z",
+            "download_count": 1,
+            "size": 8701194
+          },
+          {
+            "name": "file_v0.14.1_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:31:03Z",
+            "updated_at": "2026-12-21T19:31:05Z",
+            "download_count": 1,
+            "size": 8549621
+          },
+          {
+            "name": "file_v0.14.1_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:31:03Z",
+            "updated_at": "2026-12-21T19:31:03Z",
+            "download_count": 2,
+            "size": 9340
+          },
+          {
+            "name": "file_v0.14.1_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:31:33Z",
+            "updated_at": "2026-12-21T19:31:34Z",
+            "download_count": 2,
+            "size": 7858815
+          },
+          {
+            "name": "file_v0.14.1_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:31:33Z",
+            "updated_at": "2026-12-21T19:31:34Z",
+            "download_count": 2,
+            "size": 9395
+          },
+          {
+            "name": "file_v0.14.1_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:30:04Z",
+            "updated_at": "2026-12-21T19:30:07Z",
+            "download_count": 1,
+            "size": 8357708
+          },
+          {
+            "name": "file_v0.14.1_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:30:04Z",
+            "updated_at": "2026-12-21T19:30:05Z",
+            "download_count": 2,
+            "size": 9528
+          },
+          {
+            "name": "file_v0.14.1_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:30:34Z",
+            "updated_at": "2026-12-21T19:30:35Z",
+            "download_count": 1,
+            "size": 7492080
+          },
+          {
+            "name": "file_v0.14.1_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-file/releases/download/v0.14.1/file_v0.14.1_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:30:34Z",
+            "updated_at": "2026-12-21T19:30:35Z",
+            "download_count": 2,
+            "size": 9434
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.14.0",
         "name": "v0.14.0",
         "body": "## What's Changed\n* fix(deps): bump Go toolchain to 1.26.11 for GO-2026-6859 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-file/pull/138\n* fix(destination)!: refuse an existing output it cannot prove it wrote by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-file/pull/140\n* chore(release): v0.14.0 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-file/pull/141\n\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-file/compare/v0.13.0...v0.14.0",
@@ -2424,7 +2612,7 @@
             "size": 9535
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.13.0",
@@ -5437,6 +5625,194 @@
     "fork_count": 3,
     "releases": [
       {
+        "tag_name": "v0.11.2",
+        "name": "v0.11.2",
+        "body": "Moves to `conduit-connector-sdk` v0.18.4 and adds tests that the source stops promptly while a read is waiting. The source code is unchanged. No configuration, position or record-format change.\n\n## What changed\n\n- **SDK v0.18.4** (from v0.18.1). At Teardown the SDK cancels the context given to `Open` and now waits for an in-flight `Open` and for the read-ahead goroutine, and only then calls the connector's `Teardown`. If they have not returned 30 s after cancellation, it returns `sdk.source.reader_not_stopped` and skips the connector's `Teardown`. `Open` after `Teardown` is refused. This source is not in passthrough mode by default (`sdk.batch.size` 100, `sdk.batch.delay` 0), so a read in flight is covered by the 30 s wait. Every place `Read` waits (the rate limiter, the pause between bursts, and the wait after `recordCount` is reached) returns when its context is cancelled. `Open` does no blocking work. ([#161](https://github.com/ConduitIO/conduit-connector-generator/pull/161), [conduit-connector-sdk#449](https://github.com/ConduitIO/conduit-connector-sdk/issues/449))\n- **New tests** run through the SDK middleware, one for each of those three places. Each cancels a blocked `Read` and fails if it does not return within 5 s, then calls Teardown, which must stop the read-ahead goroutine blocked in the connector, and fails if Teardown does not return within 5 s. The rate-limiter and burst-sleep tests first check that the read-ahead goroutine is blocked in that wait. The record-count test does not check; it sleeps 200 ms and assumes the goroutine got there.\n- SDK v0.18.3, included here, builds the payload schema from both `Before` and `After`. Generated update records have the same fields in both, so their schemas do not change.\n\n## Known gap, not in this connector\n\nWith `sdk.batch.size: 0` and `sdk.batch.delay: 0` (batching off; the default here is 100), the SDK calls `Read` directly. At Teardown it cancels the `Read` context, waits up to a minute for it, then calls the connector's `Teardown` even if `Read` is still running ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).\n\n## Other changes\n\n- `conduit-commons` v0.14.0, `conduit-connector-protocol` v0.12.1, `grpc` v1.86.0 and smaller module updates come with the SDK.\n\n## Upgrading\n\nNothing to do. Rolling back to v0.11.1 is safe; no state or format changed.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-generator/compare/v0.11.1...v0.11.2\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:31:27Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-generator/releases/tag/v0.11.2",
+        "assets": [
+          {
+            "name": "conduit-connector-generator_0.11.2_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:33:42Z",
+            "updated_at": "2026-12-21T19:33:43Z",
+            "download_count": 1,
+            "size": 8683113
+          },
+          {
+            "name": "conduit-connector-generator_0.11.2_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:33:44Z",
+            "updated_at": "2026-12-21T19:33:45Z",
+            "download_count": 1,
+            "size": 9316829
+          },
+          {
+            "name": "conduit-connector-generator_0.11.2_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:33:42Z",
+            "updated_at": "2026-12-21T19:33:43Z",
+            "download_count": 1,
+            "size": 8296746
+          },
+          {
+            "name": "conduit-connector-generator_0.11.2_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:33:44Z",
+            "updated_at": "2026-12-21T19:33:45Z",
+            "download_count": 1,
+            "size": 8757342
+          },
+          {
+            "name": "conduit-connector-generator_0.11.2_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:33:42Z",
+            "updated_at": "2026-12-21T19:33:44Z",
+            "download_count": 1,
+            "size": 9107873
+          },
+          {
+            "name": "conduit-connector-generator_0.11.2_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:33:44Z",
+            "updated_at": "2026-12-21T19:33:46Z",
+            "download_count": 1,
+            "size": 8392195
+          },
+          {
+            "name": "conduit-connector-generator_0.11.2_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:33:42Z",
+            "updated_at": "2026-12-21T19:33:44Z",
+            "download_count": 1,
+            "size": 9104098
+          },
+          {
+            "name": "conduit-connector-generator_0.11.2_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/conduit-connector-generator_0.11.2_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:33:44Z",
+            "updated_at": "2026-12-21T19:33:47Z",
+            "download_count": 1,
+            "size": 9350966
+          },
+          {
+            "name": "generator_v0.11.2_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:33:21Z",
+            "updated_at": "2026-12-21T19:33:22Z",
+            "download_count": 1,
+            "size": 9223959
+          },
+          {
+            "name": "generator_v0.11.2_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:33:21Z",
+            "updated_at": "2026-12-21T19:33:21Z",
+            "download_count": 2,
+            "size": 9331
+          },
+          {
+            "name": "generator_v0.11.2_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:33:57Z",
+            "updated_at": "2026-12-21T19:33:58Z",
+            "download_count": 2,
+            "size": 8555874
+          },
+          {
+            "name": "generator_v0.11.2_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:33:57Z",
+            "updated_at": "2026-12-21T19:33:57Z",
+            "download_count": 2,
+            "size": 9613
+          },
+          {
+            "name": "generator_v0.11.2_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:32:09Z",
+            "updated_at": "2026-12-21T19:32:10Z",
+            "download_count": 1,
+            "size": 9031317
+          },
+          {
+            "name": "generator_v0.11.2_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:32:09Z",
+            "updated_at": "2026-12-21T19:32:09Z",
+            "download_count": 2,
+            "size": 9707
+          },
+          {
+            "name": "generator_v0.11.2_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:32:45Z",
+            "updated_at": "2026-12-21T19:32:46Z",
+            "download_count": 1,
+            "size": 8177059
+          },
+          {
+            "name": "generator_v0.11.2_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-generator/releases/download/v0.11.2/generator_v0.11.2_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:32:45Z",
+            "updated_at": "2026-12-21T19:32:45Z",
+            "download_count": 2,
+            "size": 9566
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.11.1",
         "name": "v0.11.1",
         "body": "## Fixed\n\n- **The registry binary reports its version** (#160). The signed binary that `conduit connectors install` puts in place was built without the version flag and reported `(devel)`, so Conduit listed it as `standalone:generator@(devel)` and a pipeline pinning `standalone:generator@v0.11.0` did not match it. The generator binary in this release reports its tag; the v0.11.0 registry artifact is unchanged.\n\n## Security\n\n- The binaries are built with Go 1.26.11 or later, which fixes GO-2026-6859 in `net/http` (#157). The module's `go` directive moves from 1.26.9 to 1.26.11, so Go's toolchain rule builds with at least that version.\n\n## Upgrade\n\nReplace the binary. No setting, record shape or position changes; rolling back to v0.11.0 is safe.\n\n## Other changes\n\n- CI: publish with `connector-publish-action` v1.0.8 (#158).\n",
@@ -5622,7 +5998,7 @@
             "size": 9566
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.11.0",
@@ -8351,6 +8727,194 @@
     "fork_count": 2,
     "releases": [
       {
+        "tag_name": "v0.7.3",
+        "name": "v0.7.3",
+        "body": "Moves to `conduit-connector-sdk` v0.18.4 and interrupts JavaScript scripts when the source stops, so a script that loops or runs long no longer keeps the pipeline from shutting down. No configuration or record-format change.\n\n## What changed\n\n- **SDK v0.18.4.** At Teardown the SDK now cancels the context given to `Open`, waits for an in-flight `Open` and for the read-ahead goroutine, and only then calls the connector's `Teardown`. If they have not returned 30 s after cancellation, it returns `sdk.source.reader_not_stopped` and skips the connector's `Teardown`. `Open` after `Teardown` is refused. ([#124](https://github.com/ConduitIO/conduit-connector-http/pull/124), [conduit-connector-sdk#449](https://github.com/ConduitIO/conduit-connector-sdk/issues/449))\n- **Scripts are interrupted on stop (poll mode).** `script.getRequestData` and `script.parseResponse` ran without looking at the context, so under the new contract a script still running at stop held up Teardown for 30 s, after which Teardown returned `sdk.source.reader_not_stopped` and skipped the connector's Teardown. Both now stop when the context is cancelled:\n  - script calls during a read;\n  - the script's top-level code, which runs during `Open`. A top-level loop such as `while(true){}` used to keep `Open` from ever returning; `Open` now fails with an error ending in `script interrupted: context canceled`.\n\n  An interrupted read returns nothing, so nothing is acknowledged and the position does not move. A script that finishes before the stop behaves as before.\n- Webhook mode and the destination are unchanged.\n\n## Known gap, not in this connector\n\nWith `sdk.batch.size: 0` and `sdk.batch.delay: 0` (batching off; the default here is 100), the SDK does not wait for a read in flight at Teardown ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).\n\n## Upgrading\n\nNothing to do. Rolling back to v0.7.2 is safe; no state or format changed.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-http/compare/v0.7.2...v0.7.3\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:10:09Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-http/releases/tag/v0.7.3",
+        "assets": [
+          {
+            "name": "conduit-connector-http_0.7.3_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:15:19Z",
+            "updated_at": "2026-12-21T19:15:20Z",
+            "download_count": 1,
+            "size": 10624486
+          },
+          {
+            "name": "conduit-connector-http_0.7.3_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:15:19Z",
+            "updated_at": "2026-12-21T19:15:21Z",
+            "download_count": 1,
+            "size": 11452620
+          },
+          {
+            "name": "conduit-connector-http_0.7.3_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:15:19Z",
+            "updated_at": "2026-12-21T19:15:20Z",
+            "download_count": 1,
+            "size": 10166459
+          },
+          {
+            "name": "conduit-connector-http_0.7.3_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:15:21Z",
+            "updated_at": "2026-12-21T19:15:22Z",
+            "download_count": 1,
+            "size": 10694810
+          },
+          {
+            "name": "conduit-connector-http_0.7.3_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:15:19Z",
+            "updated_at": "2026-12-21T19:15:21Z",
+            "download_count": 1,
+            "size": 11220374
+          },
+          {
+            "name": "conduit-connector-http_0.7.3_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:15:21Z",
+            "updated_at": "2026-12-21T19:15:23Z",
+            "download_count": 1,
+            "size": 10252687
+          },
+          {
+            "name": "conduit-connector-http_0.7.3_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:15:21Z",
+            "updated_at": "2026-12-21T19:15:22Z",
+            "download_count": 1,
+            "size": 11104547
+          },
+          {
+            "name": "conduit-connector-http_0.7.3_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/conduit-connector-http_0.7.3_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:15:21Z",
+            "updated_at": "2026-12-21T19:15:22Z",
+            "download_count": 1,
+            "size": 11486698
+          },
+          {
+            "name": "http_v0.7.3_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:11:20Z",
+            "updated_at": "2026-12-21T19:11:21Z",
+            "download_count": 1,
+            "size": 11157725
+          },
+          {
+            "name": "http_v0.7.3_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:20Z",
+            "updated_at": "2026-12-21T19:11:20Z",
+            "download_count": 2,
+            "size": 9443
+          },
+          {
+            "name": "http_v0.7.3_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:11:50Z",
+            "updated_at": "2026-12-21T19:11:55Z",
+            "download_count": 1,
+            "size": 10285264
+          },
+          {
+            "name": "http_v0.7.3_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:50Z",
+            "updated_at": "2026-12-21T19:11:50Z",
+            "download_count": 2,
+            "size": 9306
+          },
+          {
+            "name": "http_v0.7.3_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:10:21Z",
+            "updated_at": "2026-12-21T19:10:23Z",
+            "download_count": 1,
+            "size": 10941138
+          },
+          {
+            "name": "http_v0.7.3_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:10:21Z",
+            "updated_at": "2026-12-21T19:10:22Z",
+            "download_count": 2,
+            "size": 9474
+          },
+          {
+            "name": "http_v0.7.3_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:10:51Z",
+            "updated_at": "2026-12-21T19:10:52Z",
+            "download_count": 1,
+            "size": 9844939
+          },
+          {
+            "name": "http_v0.7.3_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-http/releases/download/v0.7.3/http_v0.7.3_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:10:51Z",
+            "updated_at": "2026-12-21T19:10:51Z",
+            "download_count": 2,
+            "size": 9349
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.7.2",
         "name": "v0.7.2",
         "body": "## What's Changed\n* docs: link conduitdata.io instead of conduit.io by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-http/pull/119\n* test(splunk): do not reuse management connections between searches by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-http/pull/121\n* fix(deps): conduit-connector-sdk v0.18.3, before-only fields are kept by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-http/pull/123\n\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-http/compare/v0.7.1...v0.7.2",
@@ -8536,7 +9100,7 @@
             "size": 9290
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.7.1",
@@ -9525,6 +10089,194 @@
     "fork_count": 6,
     "releases": [
       {
+        "tag_name": "v0.21.1",
+        "name": "v0.21.1",
+        "body": "# v0.21.1\n\nBumps `conduit-connector-sdk` to v0.18.4 and makes the source stop cleanly at Teardown. No\nconfiguration or record-format change.\n\n## What changed\n\n- The SDK now cancels the context passed to `Open` at Teardown, waits for an in-flight `Open` and\n  read, and returns `sdk.source.reader_not_stopped` (skipping the connector's own Teardown) if a read\n  has not returned 30 s after cancellation. The source's reads already return on context\n  cancellation; the one goroutine it starts, the offset-commit flusher, was tied only to the `Open`\n  context. It is now stopped by the consumer's `Close` itself, before the final commit and before the\n  client is closed, so it can no longer outlive the consumer or tick against a closed client.\n- A `commitOffsetsDelay` of 0 or less disables the timed commit, as before, without relying on\n  `time.Tick`'s nil-channel behaviour.\n- Delivery semantics are unchanged: offsets are committed only after the record is acked, and\n  Teardown commits acked records and nothing else.\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:11:22Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-kafka/releases/tag/v0.21.1",
+        "assets": [
+          {
+            "name": "conduit-connector-kafka_0.21.1_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:14:00Z",
+            "updated_at": "2026-12-21T19:14:01Z",
+            "download_count": 1,
+            "size": 10055504
+          },
+          {
+            "name": "conduit-connector-kafka_0.21.1_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:14:00Z",
+            "updated_at": "2026-12-21T19:14:01Z",
+            "download_count": 1,
+            "size": 10859958
+          },
+          {
+            "name": "conduit-connector-kafka_0.21.1_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:14:00Z",
+            "updated_at": "2026-12-21T19:14:01Z",
+            "download_count": 1,
+            "size": 9604059
+          },
+          {
+            "name": "conduit-connector-kafka_0.21.1_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:14:00Z",
+            "updated_at": "2026-12-21T19:14:01Z",
+            "download_count": 1,
+            "size": 10201560
+          },
+          {
+            "name": "conduit-connector-kafka_0.21.1_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:14:02Z",
+            "updated_at": "2026-12-21T19:14:03Z",
+            "download_count": 1,
+            "size": 10620571
+          },
+          {
+            "name": "conduit-connector-kafka_0.21.1_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:14:02Z",
+            "updated_at": "2026-12-21T19:14:03Z",
+            "download_count": 1,
+            "size": 9677046
+          },
+          {
+            "name": "conduit-connector-kafka_0.21.1_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:14:02Z",
+            "updated_at": "2026-12-21T19:14:03Z",
+            "download_count": 1,
+            "size": 10591982
+          },
+          {
+            "name": "conduit-connector-kafka_0.21.1_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/conduit-connector-kafka_0.21.1_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:14:02Z",
+            "updated_at": "2026-12-21T19:14:03Z",
+            "download_count": 1,
+            "size": 10876455
+          },
+          {
+            "name": "kafka_v0.21.1_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:13:42Z",
+            "updated_at": "2026-12-21T19:13:43Z",
+            "download_count": 1,
+            "size": 10712619
+          },
+          {
+            "name": "kafka_v0.21.1_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:13:42Z",
+            "updated_at": "2026-12-21T19:13:42Z",
+            "download_count": 1,
+            "size": 9458
+          },
+          {
+            "name": "kafka_v0.21.1_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:14:26Z",
+            "updated_at": "2026-12-21T19:14:29Z",
+            "download_count": 1,
+            "size": 9851458
+          },
+          {
+            "name": "kafka_v0.21.1_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:14:26Z",
+            "updated_at": "2026-12-21T19:14:26Z",
+            "download_count": 1,
+            "size": 9466
+          },
+          {
+            "name": "kafka_v0.21.1_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:12:13Z",
+            "updated_at": "2026-12-21T19:12:15Z",
+            "download_count": 1,
+            "size": 10482698
+          },
+          {
+            "name": "kafka_v0.21.1_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:12:13Z",
+            "updated_at": "2026-12-21T19:12:14Z",
+            "download_count": 2,
+            "size": 9411
+          },
+          {
+            "name": "kafka_v0.21.1_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:58Z",
+            "updated_at": "2026-12-21T19:12:59Z",
+            "download_count": 1,
+            "size": 9408576
+          },
+          {
+            "name": "kafka_v0.21.1_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-kafka/releases/download/v0.21.1/kafka_v0.21.1_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:12:58Z",
+            "updated_at": "2026-12-21T19:12:58Z",
+            "download_count": 1,
+            "size": 9325
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.21.0",
         "name": "v0.21.0",
         "body": "## What's Changed\n* ci: bump connector-publish-action to v1.0.8 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/372\n* go.mod: bump github.com/twmb/franz-go/pkg/kmsg from 1.15.2 to 1.15.3 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-kafka/pull/374\n* go.mod: bump github.com/prometheus/client_golang from 1.12.1 to 1.25.0 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-kafka/pull/375\n* go.mod: bump github.com/conduitio/conduit-commons from 0.13.1 to 0.14.0 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-kafka/pull/373\n* ci: compat job for the current Redpanda (v26.2.2), README table by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/379\n* fix(destination): write kafka.header.* metadata as Kafka headers outside mirror mode by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/381\n* fix(source): always emit the full ordered kafka.headers list by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/383\n* fix(source): emit binary header values as base64 entries in mirror metadata by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/385\n* fix(destination): one code for a header in two namespaces on every path by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/386\n* docs: add KAFKA_HEADERS_MISSING to the mirror rules in the README by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/388\n* fix(destination): say what actually resolves a KAFKA_HEADERS_CONFLICT by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/389\n* chore(release): v0.21.0 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-kafka/pull/387\n\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-kafka/compare/v0.20.1...v0.21.0",
@@ -9710,7 +10462,7 @@
             "size": 9031
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.20.1",
@@ -13524,6 +14276,194 @@
     "fork_count": 2,
     "releases": [
       {
+        "tag_name": "v0.9.2",
+        "name": "v0.9.2",
+        "body": "Dependency update to `conduit-connector-sdk` v0.18.4. No behaviour, configuration or record-format change.\n\n## What changed\n\n- `conduit-connector-sdk` v0.18.1 to v0.18.4 ([#107](https://github.com/ConduitIO/conduit-connector-log/pull/107)), with the dependency bumps it brings: `conduit-commons` v0.14.0 (a direct dependency), `conduit-connector-protocol` v0.12.1, `grpc` v1.86.0.\n- SDK v0.18.4 changes how a source is torn down ([conduit-connector-sdk#449](https://github.com/ConduitIO/conduit-connector-sdk/issues/449)). This connector is a destination only and has no source, so that change does not apply to it. The destination code is unchanged.\n\n## Upgrading\n\nNothing to do. Rolling back to v0.9.1 is safe; no state or format changed.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-log/compare/v0.9.1...v0.9.2\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:10:02Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-log/releases/tag/v0.9.2",
+        "assets": [
+          {
+            "name": "conduit-connector-log_0.9.2_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:16:41Z",
+            "updated_at": "2026-12-21T19:16:42Z",
+            "download_count": 0,
+            "size": 7891996
+          },
+          {
+            "name": "conduit-connector-log_0.9.2_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:16:41Z",
+            "updated_at": "2026-12-21T19:16:42Z",
+            "download_count": 0,
+            "size": 8535440
+          },
+          {
+            "name": "conduit-connector-log_0.9.2_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:16:41Z",
+            "updated_at": "2026-12-21T19:16:42Z",
+            "download_count": 0,
+            "size": 7520379
+          },
+          {
+            "name": "conduit-connector-log_0.9.2_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:16:43Z",
+            "updated_at": "2026-12-21T19:16:44Z",
+            "download_count": 0,
+            "size": 7979334
+          },
+          {
+            "name": "conduit-connector-log_0.9.2_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:16:43Z",
+            "updated_at": "2026-12-21T19:16:44Z",
+            "download_count": 0,
+            "size": 8334006
+          },
+          {
+            "name": "conduit-connector-log_0.9.2_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:16:41Z",
+            "updated_at": "2026-12-21T19:16:42Z",
+            "download_count": 0,
+            "size": 7615743
+          },
+          {
+            "name": "conduit-connector-log_0.9.2_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:16:43Z",
+            "updated_at": "2026-12-21T19:16:44Z",
+            "download_count": 0,
+            "size": 8321092
+          },
+          {
+            "name": "conduit-connector-log_0.9.2_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/conduit-connector-log_0.9.2_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:16:43Z",
+            "updated_at": "2026-12-21T19:16:45Z",
+            "download_count": 0,
+            "size": 8570980
+          },
+          {
+            "name": "log_v0.9.2_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:11:54Z",
+            "updated_at": "2026-12-21T19:11:56Z",
+            "download_count": 1,
+            "size": 8435823
+          },
+          {
+            "name": "log_v0.9.2_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:54Z",
+            "updated_at": "2026-12-21T19:11:55Z",
+            "download_count": 1,
+            "size": 9343
+          },
+          {
+            "name": "log_v0.9.2_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:30Z",
+            "updated_at": "2026-12-21T19:12:31Z",
+            "download_count": 1,
+            "size": 7750600
+          },
+          {
+            "name": "log_v0.9.2_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:12:30Z",
+            "updated_at": "2026-12-21T19:12:30Z",
+            "download_count": 1,
+            "size": 9296
+          },
+          {
+            "name": "log_v0.9.2_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:10:43Z",
+            "updated_at": "2026-12-21T19:10:44Z",
+            "download_count": 1,
+            "size": 8245081
+          },
+          {
+            "name": "log_v0.9.2_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:10:43Z",
+            "updated_at": "2026-12-21T19:10:44Z",
+            "download_count": 2,
+            "size": 9249
+          },
+          {
+            "name": "log_v0.9.2_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:11:19Z",
+            "updated_at": "2026-12-21T19:11:20Z",
+            "download_count": 1,
+            "size": 7392630
+          },
+          {
+            "name": "log_v0.9.2_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-log/releases/download/v0.9.2/log_v0.9.2_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:19Z",
+            "updated_at": "2026-12-21T19:11:19Z",
+            "download_count": 1,
+            "size": 9300
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.9.1",
         "name": "v0.9.1",
         "body": "## Fixed\n\n- **The registry binary reports its version** (#106). The signed binary that `conduit connectors install` puts in place was built without the version flag and reported `(devel)`, so Conduit listed it as `standalone:log@(devel)` and a pipeline pinning `standalone:log@v0.9.0` did not match it. The log binary in this release reports its tag; the v0.9.0 registry artifact is unchanged.\n\n## Security\n\n- The binaries are built with Go 1.26.11 or later, which fixes GO-2026-6859 in `net/http` (#102). The module's `go` directive moves from 1.26.9 to 1.26.11, so Go's toolchain rule builds with at least that version.\n\n## Upgrade\n\nReplace the binary. No setting, record shape or position changes; rolling back to v0.9.0 is safe.\n\n## Other changes\n\n- Docs: links point at conduitdata.io instead of conduit.io (#104).\n- CI: publish with `connector-publish-action` v1.0.8 (#103).\n",
@@ -13709,7 +14649,7 @@
             "size": 9394
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.9.0",
@@ -15950,6 +16890,194 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.4.1",
+        "name": "v0.4.1",
+        "body": "Source shutdown fix and a bump to `conduit-connector-sdk` v0.18.4. No configuration, position or record format changes; v0.4.0 positions resume as before.\n\n## What changed\n\n- **SDK v0.18.4** (from v0.18.2). Teardown cancels the context of Open, Read and ReadN and now waits up to 30 seconds for them to return. If they do not, Teardown returns `sdk.source.reader_not_stopped` and skips the connector's own Teardown, which leaves the change stream cursor and the connection pool open. This source is not in passthrough mode by default (`sdk.batch.size` 100, `sdk.batch.delay` 0), so a read in flight is covered by the 30-second wait. ([#229](https://github.com/ConduitIO/conduit-connector-mongo/pull/229))\n- **Source: Read returns when it is cancelled.** Read used to detach from the caller's context entirely, so a Read waiting on the server ignored the cancel at Teardown and could take its full 30-second call limit. It now returns when its context is cancelled. A caller's deadline is still ignored on purpose: a deadline that expires inside a getMore ends the change stream for good.\n- **Source: a failed Open closes what it opened.** If Open failed after the change stream was created (for example a position with no resume token), the cursor stayed on the server until it timed out. It is now killed.\n- **Source: Teardown after a failed Open no longer panics.** A failed Open stored a nil iterator behind a non-nil interface.\n\n## Known gap, not in this connector\n\nWith `sdk.batch.size: 0` and `sdk.batch.delay: 0` (batching off; the default here is 100), the SDK calls `Read` directly. At Teardown it cancels the `Read` context, waits up to a minute for it, then calls the connector's `Teardown` even if `Read` is still running ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).\n\n## Not tested\n\nThe fix was run against a local MongoDB 7.0 replica set; CI runs MongoDB 7.0 and 8.0. Sharded clusters and MongoDB Atlas were not run. The Azure CosmosDB polling fallback has unit tests only.\n\n## Other changes\n\n- The v0.4.0 release notes now state that there is no safe rollback below v0.4.0 ([#226](https://github.com/ConduitIO/conduit-connector-mongo/pull/226)).\n- An operations runbook for the `mongo.*` error codes ([#227](https://github.com/ConduitIO/conduit-connector-mongo/pull/227)).\n- `golangci-lint` v2.16.0 in the tools module ([#228](https://github.com/ConduitIO/conduit-connector-mongo/pull/228)); `grpc` v1.86.0 comes with the SDK.\n\n## Upgrading\n\nReplace the connector. Rolling back to v0.4.0 is safe; no state or format changed. Do not roll back below v0.4.0: v0.3.1 drops `replace` events, goes silent after a collection drop or rename, and can skip documents. See \"Do not roll back\" in the [v0.4.0 release notes](https://github.com/ConduitIO/conduit-connector-mongo/blob/v0.4.1/docs/releases/v0.4.0.md#do-not-roll-back) ([#226](https://github.com/ConduitIO/conduit-connector-mongo/pull/226)).\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-mongo/compare/v0.4.0...v0.4.1\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:39:58Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-mongo/releases/tag/v0.4.1",
+        "assets": [
+          {
+            "name": "conduit-connector-mongo_0.4.1_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:44:43Z",
+            "updated_at": "2026-12-21T19:44:44Z",
+            "download_count": 1,
+            "size": 9481914
+          },
+          {
+            "name": "conduit-connector-mongo_0.4.1_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:44:42Z",
+            "updated_at": "2026-12-21T19:44:43Z",
+            "download_count": 1,
+            "size": 10262249
+          },
+          {
+            "name": "conduit-connector-mongo_0.4.1_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:44:42Z",
+            "updated_at": "2026-12-21T19:44:43Z",
+            "download_count": 1,
+            "size": 9045402
+          },
+          {
+            "name": "conduit-connector-mongo_0.4.1_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:44:40Z",
+            "updated_at": "2026-12-21T19:44:42Z",
+            "download_count": 1,
+            "size": 9585978
+          },
+          {
+            "name": "conduit-connector-mongo_0.4.1_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:44:42Z",
+            "updated_at": "2026-12-21T19:44:43Z",
+            "download_count": 1,
+            "size": 10028437
+          },
+          {
+            "name": "conduit-connector-mongo_0.4.1_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:44:40Z",
+            "updated_at": "2026-12-21T19:44:42Z",
+            "download_count": 1,
+            "size": 9146357
+          },
+          {
+            "name": "conduit-connector-mongo_0.4.1_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:44:40Z",
+            "updated_at": "2026-12-21T19:44:42Z",
+            "download_count": 1,
+            "size": 9997800
+          },
+          {
+            "name": "conduit-connector-mongo_0.4.1_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/conduit-connector-mongo_0.4.1_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:44:40Z",
+            "updated_at": "2026-12-21T19:44:41Z",
+            "download_count": 1,
+            "size": 10291845
+          },
+          {
+            "name": "mongo_v0.4.1_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:41:59Z",
+            "updated_at": "2026-12-21T19:42:00Z",
+            "download_count": 2,
+            "size": 10132518
+          },
+          {
+            "name": "mongo_v0.4.1_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:41:59Z",
+            "updated_at": "2026-12-21T19:41:59Z",
+            "download_count": 2,
+            "size": 9322
+          },
+          {
+            "name": "mongo_v0.4.1_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:42:38Z",
+            "updated_at": "2026-12-21T19:42:39Z",
+            "download_count": 3,
+            "size": 9303911
+          },
+          {
+            "name": "mongo_v0.4.1_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:42:38Z",
+            "updated_at": "2026-12-21T19:42:38Z",
+            "download_count": 2,
+            "size": 9514
+          },
+          {
+            "name": "mongo_v0.4.1_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:40:41Z",
+            "updated_at": "2026-12-21T19:40:42Z",
+            "download_count": 2,
+            "size": 9908032
+          },
+          {
+            "name": "mongo_v0.4.1_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:40:41Z",
+            "updated_at": "2026-12-21T19:40:41Z",
+            "download_count": 2,
+            "size": 9651
+          },
+          {
+            "name": "mongo_v0.4.1_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:41:20Z",
+            "updated_at": "2026-12-21T19:41:22Z",
+            "download_count": 2,
+            "size": 8880413
+          },
+          {
+            "name": "mongo_v0.4.1_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-mongo/releases/download/v0.4.1/mongo_v0.4.1_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:41:20Z",
+            "updated_at": "2026-12-21T19:41:20Z",
+            "download_count": 2,
+            "size": 9655
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.4.0",
         "name": "v0.4.0",
         "body": "## What's Changed\n* ci: pin connector-publish-action and checkout by SHA in publish.yml by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/204\n* ci: bump connector-publish-action to v1.0.8 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/205\n* go.mod: Bump go.mongodb.org/mongo-driver from 1.17.9 to 1.17.10 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-mongo/pull/211\n* fix(source): deliver replace events, stop with a code when the stream ends or history is lost by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/213\n* docs: audit against the catalog certification bar by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/212\n* fix(source): page the snapshot on (orderingField, _id), refuse an unusable orderingField by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/214\n* fix(destination): idempotent upserts, updates replace the document, write concern majority by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/215\n* test: SIGKILL the source mid-snapshot and mid-stream, resume, count loss by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/219\n* fix(source): stop when change streams are unsupported unless polling is opted into by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/217\n* chore: SDK v0.18.2, Go 1.26, acceptance suite v2 against MongoDB 7.0 and 8.0 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/218\n* fix: mark ObjectIDs in the record, convert only those in the destination by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/221\n* docs: the Teardown comments say what a cancelled context actually loses by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/225\n* test: count the pools left open after a Ping failure and a cancelled Teardown by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/223\n* chore: move the Go module to github.com/conduitio/conduit-connector-mongo by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/216\n* chore: release v0.4.0 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-mongo/pull/224\n\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-mongo/compare/v0.3.1...v0.4.0",
@@ -16135,7 +17263,7 @@
             "size": 9564
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.3.1",
@@ -26690,6 +27818,194 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.4.1",
+        "name": "v0.4.1",
+        "body": "Moves to `conduit-connector-sdk` v0.18.4 and fixes four places where the source waited on the Redis server with no way to stop. A server that accepted the connection and then stopped answering could hold `Open` or a pipeline stop indefinitely; under the new SDK each of those would have cost 30 s and then left the connection and goroutines open. No change to what is read, acknowledged or positioned.\n\n## What changed\n\n- **SDK v0.18.4** (from v0.18.1). At Teardown the SDK cancels the context given to `Open` and now waits for an in-flight `Open` and for the read-ahead goroutine, and only then calls the connector's `Teardown`. If they have not returned 30 s after cancellation, it returns `sdk.source.reader_not_stopped` and skips the connector's `Teardown`. `Open` after `Teardown` is refused. This source is not in passthrough mode by default (`sdk.batch.size` 100, `sdk.batch.delay` 0), so a read in flight is covered by the 30 s wait. ([#225](https://github.com/ConduitIO/conduit-connector-redis/pull/225), [conduit-connector-sdk#449](https://github.com/ConduitIO/conduit-connector-sdk/issues/449))\n- **Stream mode.** The `TYPE` check in `Open` and the polling round trip (`MULTI`/`EXEC`) now end when the source stops or the `Open` context is cancelled. Before, they ended only when the server answered.\n- **Pub/sub mode.** The listener's wait for a message now ends when the source stops. Before, `Stop` sent `UNSUBSCRIBE` and waited for the server's reply to wake the listener, which hung the same way. The connection is now closed instead of unsubscribed.\n- **Failed `Open`, both modes.** A failed `Open` no longer leaves a watcher goroutine (and in stream mode a ticker) running. Before, the goroutine ran until the `Open` context ended, which is at Teardown.\n\n## Data-loss facts\n\n- Stream mode: when a reply arrives at the same moment the source stops, the reply is dropped. Its entries were never returned or acknowledged, so the next run reads them again from the last acknowledged position. Nothing is lost.\n- Pub/sub mode: in the same case the message is lost. Pub/sub mode already loses messages by design and does not start without `pubsub.allowMessageLoss: true`.\n\n## Known gap, not in this connector\n\nWith `sdk.batch.size: 0` and `sdk.batch.delay: 0` (batching off; the default here is 100), the SDK calls `Read` directly. At Teardown it cancels the `Read` context, waits up to a minute for it, then calls the connector's `Teardown` even if `Read` is still running ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).\n\n## Not tested\n\nThe tests show the source returns within 5 s of a stop against a server that stops answering. The SDK's 30 s limit itself was not run end to end with this connector.\n\n## Other changes\n\n- README documents `REDIS_KEY_WRONG_TYPE` and `REDIS_DESTINATION_IS_REPLICA` ([#221](https://github.com/ConduitIO/conduit-connector-redis/pull/221)); tools module updates ([#223](https://github.com/ConduitIO/conduit-connector-redis/pull/223), [#224](https://github.com/ConduitIO/conduit-connector-redis/pull/224)).\n\n## Upgrading\n\nNothing to do. Rolling back to v0.4.0 is safe; no state or format changed.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-redis/compare/v0.4.0...v0.4.1\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:31:33Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-redis/releases/tag/v0.4.1",
+        "assets": [
+          {
+            "name": "conduit-connector-redis_0.4.1_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:35:06Z",
+            "updated_at": "2026-12-21T19:35:08Z",
+            "download_count": 1,
+            "size": 8027554
+          },
+          {
+            "name": "conduit-connector-redis_0.4.1_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:35:06Z",
+            "updated_at": "2026-12-21T19:35:08Z",
+            "download_count": 1,
+            "size": 8676280
+          },
+          {
+            "name": "conduit-connector-redis_0.4.1_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:35:06Z",
+            "updated_at": "2026-12-21T19:35:07Z",
+            "download_count": 1,
+            "size": 7647140
+          },
+          {
+            "name": "conduit-connector-redis_0.4.1_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:35:06Z",
+            "updated_at": "2026-12-21T19:35:08Z",
+            "download_count": 1,
+            "size": 8112197
+          },
+          {
+            "name": "conduit-connector-redis_0.4.1_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:35:08Z",
+            "updated_at": "2026-12-21T19:35:10Z",
+            "download_count": 1,
+            "size": 8476909
+          },
+          {
+            "name": "conduit-connector-redis_0.4.1_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:35:08Z",
+            "updated_at": "2026-12-21T19:35:10Z",
+            "download_count": 1,
+            "size": 7744409
+          },
+          {
+            "name": "conduit-connector-redis_0.4.1_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:35:08Z",
+            "updated_at": "2026-12-21T19:35:09Z",
+            "download_count": 1,
+            "size": 8458780
+          },
+          {
+            "name": "conduit-connector-redis_0.4.1_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/conduit-connector-redis_0.4.1_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:35:08Z",
+            "updated_at": "2026-12-21T19:35:10Z",
+            "download_count": 1,
+            "size": 8717687
+          },
+          {
+            "name": "redis_v0.4.1_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:33:19Z",
+            "updated_at": "2026-12-21T19:33:20Z",
+            "download_count": 2,
+            "size": 8560577
+          },
+          {
+            "name": "redis_v0.4.1_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:33:19Z",
+            "updated_at": "2026-12-21T19:33:20Z",
+            "download_count": 2,
+            "size": 9451
+          },
+          {
+            "name": "redis_v0.4.1_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:33:54Z",
+            "updated_at": "2026-12-21T19:33:55Z",
+            "download_count": 3,
+            "size": 7867215
+          },
+          {
+            "name": "redis_v0.4.1_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:33:54Z",
+            "updated_at": "2026-12-21T19:33:54Z",
+            "download_count": 2,
+            "size": 9557
+          },
+          {
+            "name": "redis_v0.4.1_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:32:10Z",
+            "updated_at": "2026-12-21T19:32:11Z",
+            "download_count": 2,
+            "size": 8365573
+          },
+          {
+            "name": "redis_v0.4.1_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:32:10Z",
+            "updated_at": "2026-12-21T19:32:10Z",
+            "download_count": 2,
+            "size": 9561
+          },
+          {
+            "name": "redis_v0.4.1_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:32:44Z",
+            "updated_at": "2026-12-21T19:32:46Z",
+            "download_count": 2,
+            "size": 7501859
+          },
+          {
+            "name": "redis_v0.4.1_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-redis/releases/download/v0.4.1/redis_v0.4.1_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:32:44Z",
+            "updated_at": "2026-12-21T19:32:44Z",
+            "download_count": 2,
+            "size": 9416
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.4.0",
         "name": "v0.4.0",
         "body": "## What's Changed\n* ci: fix the GoReleaser release workflow by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/192\n* go.mod: Bump github.com/alicebob/miniredis/v2 from 2.39.0 to 2.40.0 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-redis/pull/193\n* ci: pin connector-publish-action and checkout by SHA in publish.yml by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/194\n* build: migrate to conduit-connector-sdk v0.18.1, run acceptance on real Redis by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/201\n* fix: refuse pub/sub mode unless message loss is accepted explicitly by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/202\n* fix(source): fail closed when stream entries are removed before they are read by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/203\n* fix(destination): write stream values exactly or refuse the record by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/205\n* ci: bump connector-publish-action to v1.0.8 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/207\n* go.mod: Bump github.com/alicebob/miniredis/v2 from 2.40.0 to 2.41.0 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-redis/pull/209\n* go.mod: Bump github.com/conduitio/conduit-commons from 0.12.1 to 0.14.0 by @dependabot[bot] in https://github.com/ConduitIO/conduit-connector-redis/pull/208\n* fix(source): fail closed when the stream behind the position is gone or replaced by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/204\n* feat(destination): WAITAOF before acknowledging a stream batch by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/214\n* fix(source): stop on stream entries the payload cannot hold unchanged by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/206\n* test: acceptance suite v2 against real Redis by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/213\n* perf(destination): batch by default (10000/100ms) with a benchi baseline by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/215\n* ci: compatible-systems jobs for Valkey 8 and Dragonfly, README table by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/216\n* chore: rename the module path to github.com/conduitio/conduit-connector-redis by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/217\n* chore(release): v0.4.0 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-redis/pull/218\n\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-redis/compare/v0.3.1...v0.4.0",
@@ -26875,7 +28191,7 @@
             "size": 9646
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.3.1",
@@ -30809,6 +32125,194 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.1.2",
+        "name": "v0.1.2",
+        "body": "Moves to `conduit-connector-sdk` v0.18.4, stops the goroutines a failed start left running, and refuses to reopen a source that was already shut down. No change to acknowledgements, positions or configuration.\n\n## What changed\n\n- **SDK v0.18.4.** At Teardown the SDK now cancels the context given to `Open`, waits for an in-flight `Open` and for the read-ahead goroutine, and only then calls the connector's `Teardown`. If they have not returned 30 s after cancellation, it returns `sdk.source.reader_not_stopped` and skips the connector's `Teardown`. `Open` after `Teardown` is refused. This source's `ReadN` returns on context cancellation, so shutdown is unaffected. ([#13](https://github.com/ConduitIO/conduit-connector-syslog/pull/13), [conduit-connector-sdk#449](https://github.com/ConduitIO/conduit-connector-sdk/issues/449))\n- **Failed start cleans up.** When `Open` fails after the listener is up (for example, `metrics.addr` is already in use), the source now stops its `accept` and `stopAcceptingOn` goroutines itself. v0.1.1 already closed the listener, but those goroutines stayed until a Teardown or a cancel of the `Open` context. Under Conduit the leak never happened, because the SDK cancels the `Open` context when `Open` fails; only code that drives the connector directly was affected.\n- **New error `syslog.source_closed`.** `Open` on a source instance that was torn down, or whose earlier `Open` failed, now returns `syslog.source_closed`. Before, that `Open` succeeded but the source accepted no connections and its Teardown did not clean up. Conduit never reopens an instance, and the SDK already refuses `Open` after `Teardown`, so this affects only code that drives the connector directly.\n- RELP still answers a message only after the record is acknowledged; that path is unchanged.\n\n## Known gap, not in this connector\n\nWith `sdk.batch.size: 0` and `sdk.batch.delay: 0` (batching off; the default here is 100), the SDK does not wait for a read in flight at Teardown ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)).\n\n## Other changes\n\n- Docs link to conduitdata.io ([#12](https://github.com/ConduitIO/conduit-connector-syslog/pull/12)); `gofumpt` 0.12.0 in the tools module ([#14](https://github.com/ConduitIO/conduit-connector-syslog/pull/14)).\n\n## Upgrading\n\nNothing to do. Rolling back to v0.1.1 is safe; no state or format changed.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-syslog/compare/v0.1.1...v0.1.2\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:10:32Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-syslog/releases/tag/v0.1.2",
+        "assets": [
+          {
+            "name": "conduit-connector-syslog_0.1.2_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:55Z",
+            "download_count": 1,
+            "size": 8152371
+          },
+          {
+            "name": "conduit-connector-syslog_0.1.2_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:56Z",
+            "download_count": 1,
+            "size": 8813186
+          },
+          {
+            "name": "conduit-connector-syslog_0.1.2_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:56Z",
+            "download_count": 1,
+            "size": 7773516
+          },
+          {
+            "name": "conduit-connector-syslog_0.1.2_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:12:56Z",
+            "updated_at": "2026-12-21T19:12:57Z",
+            "download_count": 1,
+            "size": 8233049
+          },
+          {
+            "name": "conduit-connector-syslog_0.1.2_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:55Z",
+            "download_count": 1,
+            "size": 8603846
+          },
+          {
+            "name": "conduit-connector-syslog_0.1.2_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:57Z",
+            "updated_at": "2026-12-21T19:12:58Z",
+            "download_count": 1,
+            "size": 7868075
+          },
+          {
+            "name": "conduit-connector-syslog_0.1.2_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:12:56Z",
+            "updated_at": "2026-12-21T19:12:57Z",
+            "download_count": 1,
+            "size": 8586030
+          },
+          {
+            "name": "conduit-connector-syslog_0.1.2_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/conduit-connector-syslog_0.1.2_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:12:57Z",
+            "updated_at": "2026-12-21T19:12:58Z",
+            "download_count": 1,
+            "size": 8845487
+          },
+          {
+            "name": "syslog_v0.1.2_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:11:33Z",
+            "updated_at": "2026-12-21T19:11:34Z",
+            "download_count": 1,
+            "size": 8694680
+          },
+          {
+            "name": "syslog_v0.1.2_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:33Z",
+            "updated_at": "2026-12-21T19:11:33Z",
+            "download_count": 1,
+            "size": 9421
+          },
+          {
+            "name": "syslog_v0.1.2_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:11:57Z",
+            "updated_at": "2026-12-21T19:11:58Z",
+            "download_count": 1,
+            "size": 7996829
+          },
+          {
+            "name": "syslog_v0.1.2_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:57Z",
+            "updated_at": "2026-12-21T19:11:57Z",
+            "download_count": 1,
+            "size": 9503
+          },
+          {
+            "name": "syslog_v0.1.2_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:10:44Z",
+            "updated_at": "2026-12-21T19:10:46Z",
+            "download_count": 1,
+            "size": 8502696
+          },
+          {
+            "name": "syslog_v0.1.2_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:10:44Z",
+            "updated_at": "2026-12-21T19:10:44Z",
+            "download_count": 1,
+            "size": 9405
+          },
+          {
+            "name": "syslog_v0.1.2_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:11:09Z",
+            "updated_at": "2026-12-21T19:11:10Z",
+            "download_count": 1,
+            "size": 7627413
+          },
+          {
+            "name": "syslog_v0.1.2_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-syslog/releases/download/v0.1.2/syslog_v0.1.2_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:09Z",
+            "updated_at": "2026-12-21T19:11:09Z",
+            "download_count": 1,
+            "size": 9358
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.1.1",
         "name": "v0.1.1",
         "body": "## What's Changed\n* ci: stamp the version into release and registry builds by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-syslog/pull/10\n* chore: release v0.1.1 by @devarismeroxa in https://github.com/ConduitIO/conduit-connector-syslog/pull/11\n\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-syslog/compare/v0.1.0...v0.1.1",
@@ -30994,7 +32498,7 @@
             "size": 9273
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.1.0",
@@ -37287,6 +38791,194 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.3.0",
+        "name": "v0.3.0",
+        "body": "## What's Changed\n* fix(source): batching stays off by default; regenerate the spec for SDK v0.18.2 (main only, no release) by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/646\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.49.1 to 1.50.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/647\n* go.mod: Bump github.com/aws/smithy-go from 1.30.1 to 1.31.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/651\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.21.11 to 1.22.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/649\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.30 to 1.34.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/648\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.59.1 to 1.60.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/650\n* go.mod: Bump github.com/aws/smithy-go from 1.31.0 to 1.31.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/653\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.50.0 to 1.51.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/652\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.34.0 to 1.34.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/654\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.60.0 to 1.60.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/655\n* fix(source): stop listeners on Teardown, keep records across resubscribe (sdk v0.18.4) by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/657\n* fix(source): keep the position of every shard, refuse ambiguous v0.2 positions by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/658\n\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-kinesis/compare/v0.2.2...v0.3.0",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:08:49Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-kinesis/releases/tag/v0.3.0",
+        "assets": [
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:55Z",
+            "download_count": 1,
+            "size": 9772530
+          },
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:55Z",
+            "download_count": 1,
+            "size": 10552323
+          },
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:55Z",
+            "download_count": 1,
+            "size": 9294264
+          },
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:12:54Z",
+            "updated_at": "2026-12-21T19:12:55Z",
+            "download_count": 1,
+            "size": 9772090
+          },
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:12:56Z",
+            "updated_at": "2026-12-21T19:12:59Z",
+            "download_count": 1,
+            "size": 10291829
+          },
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:12:56Z",
+            "updated_at": "2026-12-21T19:12:57Z",
+            "download_count": 1,
+            "size": 9401556
+          },
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:12:55Z",
+            "updated_at": "2026-12-21T19:12:56Z",
+            "download_count": 1,
+            "size": 10215418
+          },
+          {
+            "name": "conduit-connector-kinesis_0.3.0_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/conduit-connector-kinesis_0.3.0_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:12:56Z",
+            "updated_at": "2026-12-21T19:12:58Z",
+            "download_count": 1,
+            "size": 10588340
+          },
+          {
+            "name": "kinesis_v0.3.0_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:10:33Z",
+            "updated_at": "2026-12-21T19:10:34Z",
+            "download_count": 2,
+            "size": 10410260
+          },
+          {
+            "name": "kinesis_v0.3.0_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:10:33Z",
+            "updated_at": "2026-12-21T19:10:33Z",
+            "download_count": 2,
+            "size": 9552
+          },
+          {
+            "name": "kinesis_v0.3.0_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:11:07Z",
+            "updated_at": "2026-12-21T19:11:08Z",
+            "download_count": 2,
+            "size": 9579542
+          },
+          {
+            "name": "kinesis_v0.3.0_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:11:07Z",
+            "updated_at": "2026-12-21T19:11:07Z",
+            "download_count": 2,
+            "size": 9462
+          },
+          {
+            "name": "kinesis_v0.3.0_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:09:25Z",
+            "updated_at": "2026-12-21T19:09:27Z",
+            "download_count": 2,
+            "size": 10164419
+          },
+          {
+            "name": "kinesis_v0.3.0_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:09:25Z",
+            "updated_at": "2026-12-21T19:09:25Z",
+            "download_count": 2,
+            "size": 9599
+          },
+          {
+            "name": "kinesis_v0.3.0_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:10:00Z",
+            "updated_at": "2026-12-21T19:10:01Z",
+            "download_count": 2,
+            "size": 9121378
+          },
+          {
+            "name": "kinesis_v0.3.0_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-kinesis/releases/download/v0.3.0/kinesis_v0.3.0_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:10:00Z",
+            "updated_at": "2026-12-21T19:10:00Z",
+            "download_count": 2,
+            "size": 9505
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.2.2",
         "name": "v0.2.2",
         "body": "## What's Changed\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.6 to 1.20.8 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/565\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.56.1 to 1.56.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/566\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.47.2 to 1.47.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/570\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.6 to 1.33.9 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/571\n* ci: pin connector-publish-action and checkout by SHA in publish.yml by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/573\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.56.3 to 1.56.4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/574\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.56.4 to 1.56.5 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/580\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.9 to 1.20.10 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/581\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.9 to 1.33.10 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/582\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.10 to 1.20.11 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/586\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.10 to 1.33.11 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/587\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.11 to 1.20.12 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/588\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.11 to 1.33.12 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/591\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.12 to 1.20.13 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/593\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.12 to 1.33.13 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/594\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.47.5 to 1.47.7 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/596\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.13 to 1.33.15 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/598\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.47.7 to 1.47.8 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/601\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.15 to 1.20.16 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/603\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.56.5 to 1.56.12 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/602\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.15 to 1.33.17 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/605\n* go.mod: Bump github.com/aws/smithy-go from 1.28.8 to 1.28.9 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/607\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.56.12 to 1.56.13 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/608\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.17 to 1.33.18 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/609\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.18 to 1.33.19 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/612\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.21.1 to 1.21.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/614\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.19 to 1.33.21 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/615\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.56.13 to 1.58.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/616\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.21 to 1.33.22 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/617\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.58.0 to 1.58.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/618\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.48.1 to 1.48.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/622\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.22 to 1.33.23 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/624\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.48.2 to 1.49.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/627\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.21.5 to 1.21.6 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/630\n* go.mod: Bump github.com/aws/smithy-go from 1.28.11 to 1.28.12 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/631\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.58.1 to 1.58.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/628\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.21.6 to 1.21.7 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/632\n* go.mod: Bump github.com/aws/smithy-go from 1.28.12 to 1.28.13 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/634\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.23 to 1.33.26 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/633\n* ci: bump connector-publish-action to v1.0.8 by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/635\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.26 to 1.33.27 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/637\n* go.mod: Bump github.com/aws/smithy-go from 1.28.13 to 1.29.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/640\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.49.0 to 1.49.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/639\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.21.8 to 1.21.11 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/641\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.27 to 1.33.30 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/642\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/kinesis from 1.58.3 to 1.59.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/643\n* go.mod: Bump github.com/aws/smithy-go from 1.29.0 to 1.30.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/644\n* fix(deps): bump conduit-commons to v0.14.0 for the October Avro advisories, release v0.2.2 by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/645\n* go.mod: Bump github.com/conduitio/conduit-connector-sdk from 0.14.1 to 0.18.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-kinesis/pull/636\n\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-kinesis/compare/v0.2.1...v0.2.2",
@@ -37472,7 +39164,7 @@
             "size": 9458
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.2.1",
@@ -41539,6 +43231,106 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.5.5",
+        "name": "v0.5.5",
+        "body": "## Security\n\n- `insecureSkipVerify: true` used to switch TLS off, so the gRPC connection, the token and the records went unencrypted. TLS with certificate verification is now the default.\n  - `tlsSkipVerify: true`: TLS on, certificate not verified.\n  - `insecurePlaintext: true`: no TLS. For local test servers only.\n  - The old `insecureSkipVerify` now behaves as `tlsSkipVerify` and logs a deprecation warning. A pipeline that relied on it to reach a plaintext test server now fails the handshake; set `insecurePlaintext` instead.\n  - Both opt-ins log a warning at start. Setting `insecurePlaintext` together with `tlsSkipVerify` or `insecureSkipVerify` fails validation.\n\n## Fixes\n\n- A subscription recovery in the middle of a batch of events (for example after an expired token) could skip the rest of that batch. The source now resumes after the last event it delivered, so the worst case is a duplicate.\n- Stopping a pipeline while the source was waiting to hand an event to the engine could leave a goroutine behind or panic. A failed start leaked the gRPC connection.\n- The source's config validation now runs the shared checks (OAuth URL, `host:port`) it skipped before.\n\n## Changes\n\n- Built on `conduit-connector-sdk` v0.18.5 (was v0.14.1) and `conduit-commons` v0.14.0.\n- **Passthrough stays the default.** `sdk.batch.size` and `sdk.batch.delay` default to `0`, set explicitly because SDK v0.18 would otherwise default to batches of 100. If you enable batching, set both `sdk.batch.size` and `sdk.batch.delay`; a size without a delay waits for a full batch.\n- **What changes on stop.** Teardown now cancels the open context and waits up to 30 s for the read loop. If the read has not returned by then, Teardown fails with `sdk.source.reader_not_stopped` and the connector's own Teardown is skipped. Before, the SDK called the connector's Teardown beside a live Read after one minute. The read now returns promptly on stop, so this error is not expected in normal operation.\n- Building requires Go 1.26.11.\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-salesforce/compare/v0.5.4...v0.5.5\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-22T02:00:06Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-salesforce/releases/tag/v0.5.5",
+        "assets": [
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-22T02:00:02Z",
+            "updated_at": "2026-12-22T02:00:03Z",
+            "download_count": 1,
+            "size": 8358395
+          },
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-22T02:00:04Z",
+            "updated_at": "2026-12-22T02:00:05Z",
+            "download_count": 1,
+            "size": 9031827
+          },
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Linux_arm64.tar.gz",
+            "created_at": "2026-12-22T02:00:02Z",
+            "updated_at": "2026-12-22T02:00:03Z",
+            "download_count": 1,
+            "size": 7968847
+          },
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Linux_i386.tar.gz",
+            "created_at": "2026-12-22T02:00:02Z",
+            "updated_at": "2026-12-22T02:00:03Z",
+            "download_count": 1,
+            "size": 8425382
+          },
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-22T02:00:04Z",
+            "updated_at": "2026-12-22T02:00:05Z",
+            "download_count": 3,
+            "size": 8814097
+          },
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Windows_arm64.tar.gz",
+            "created_at": "2026-12-22T02:00:03Z",
+            "updated_at": "2026-12-22T02:00:04Z",
+            "download_count": 1,
+            "size": 8065172
+          },
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Windows_i386.tar.gz",
+            "created_at": "2026-12-22T02:00:04Z",
+            "updated_at": "2026-12-22T02:00:05Z",
+            "download_count": 1,
+            "size": 8791414
+          },
+          {
+            "name": "conduit-connector-salesforce_0.5.5_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-salesforce/releases/download/v0.5.5/conduit-connector-salesforce_0.5.5_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-22T02:00:02Z",
+            "updated_at": "2026-12-22T02:00:03Z",
+            "download_count": 1,
+            "size": 9070820
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.5.4",
         "name": "v0.5.4",
         "body": "## Changelog\n* 0d234e3f7fc789367a2532f62f2b454e1b8cc769: Append CreatedDate and CreatedBy if its not part of payload or nil (#156) (@anna-cross)\n* 0bbb854a35acea3aa707d9fe2988afc9b849c9ab: Update Readme to match latest destination changes and Downgrade Conduit Version (#148) (@anna-cross)\n* 35003841334c28d61ad04d62c8c9553ad36b19c1: fix readme (#154) (@raulb)\n\n",
@@ -41636,7 +43428,7 @@
             "size": 6574898
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.5.2",
@@ -43262,6 +45054,194 @@
     "fork_count": 0,
     "releases": [
       {
+        "tag_name": "v0.4.0",
+        "name": "v0.4.0",
+        "body": "Fixes a source crash on messages with a Binary attribute, carries every SQS attribute type through the source and the destination without loss, and moves to `conduit-connector-sdk` v0.18.4. This is a minor release because record metadata changes: attributes whose DataType is not plain `String` now come with an extra metadata key, and records that cannot be represented stop the pipeline with a coded error instead of being sent or crashing it. No configuration or position change.\n\n## What changed\n\n- **Binary attributes no longer crash the source.** Up to v0.3.2, `Read` dereferenced the string value of every message attribute. A message with a `Binary` attribute has none, so the plugin panicked. The message was never deleted, SQS redelivered it after the visibility timeout, and the pipeline crash-looped on it. Nothing was lost, but nothing behind it was read either. ([#695](https://github.com/conduitio-labs/conduit-connector-sqs/pull/695))\n- **Source: attribute types are kept in metadata.** Each attribute is still one metadata entry under its own name. What is new:\n\n  | SQS DataType | Metadata value | Extra key |\n  | --- | --- | --- |\n  | `String` | the string value | none (unchanged from v0.3.2) |\n  | `String.\u003clabel\u003e` | the string value | `sqs.dataType.\u003cname\u003e` |\n  | `Number`, `Number.\u003clabel\u003e` | the number as a string | `sqs.dataType.\u003cname\u003e` |\n  | `Binary`, `Binary.\u003clabel\u003e` | standard base64 (with padding) of the bytes | `sqs.dataType.\u003cname\u003e` |\n\n  `sqs.dataType.\u003cname\u003e` holds the full DataType, for example `Binary.png`. `Number` and `String.\u003clabel\u003e` attributes have the same value as in v0.3.2, plus the new key.\n- **Source fails closed on attributes it cannot represent.** An unknown DataType, a nil DataType, a missing value, list values (`StringListValues`, `BinaryListValues`), or an attribute name starting with `sqs.dataType.` makes `Read` return `sqs.unsupported_message_attribute`. The error names the attribute and the SQS message id, and the pipeline stops. The message is not acknowledged or deleted (`Ack` is the only place the source deletes), so SQS redelivers it after the visibility timeout, and the pipeline stops on it again until it is dealt with. Other messages from the same `ReceiveMessage` call that were not yet returned are not deleted either; SQS redelivers them. A message without a `MessageId`, `ReceiptHandle` or `Body` now returns `sqs.malformed_message` instead of panicking, and is not deleted.\n- **Destination: attributes are written back with their type.** A metadata key `\u003cname\u003e` with a `sqs.dataType.\u003cname\u003e` key is sent as attribute `\u003cname\u003e` with that DataType: `String` and `Number` forms as a string value, `Binary` forms base64-decoded into the binary value. `sqs.dataType.*` keys are never sent as attributes. Every other metadata key (from other sources, `groupID`, `deduplicationID`, `opencdc.*`) is still sent as a `String` attribute, as before. In an SQS to SQS pipeline every attribute keeps its name, DataType and value byte for byte.\n- **Destination fails closed.** Before anything is sent, `Write` checks every record in the call. If one fails, nothing in that call is sent and no record is acknowledged:\n  - `sqs.too_many_message_attributes`: the record needs more than 10 message attributes, the SQS maximum. `sqs.dataType.*` keys do not count.\n  - `sqs.invalid_binary_attribute`: a `Binary` value is not standard base64 with padding.\n  - `sqs.invalid_data_type`: a `sqs.dataType.\u003cname\u003e` value is not `String`, `Number` or `Binary` (optionally with `.\u003clabel\u003e`), or there is no `\u003cname\u003e` key for it.\n\n  Before this release, a record that needed more than 10 attributes was sent to SQS; per the AWS documentation SQS rejects such a message, so on AWS those records should already have failed (not run, see \"Not tested\"). LocalStack does not enforce the limit, so there they were accepted before and fail now. An attribute failure in a later record also used to come after earlier batches of the same call were already sent; now nothing is sent.\n\n  This covers the attribute checks only. A `SendMessageBatch` error or a partial failure in a later batch still fails the call after earlier batches of it were sent, as in v0.3.2. No record is acknowledged, so the retry sends those earlier records again: duplicates, not loss.\n- **SDK v0.18.4** (from v0.18.2). At Teardown the SDK cancels the context given to `Open` and waits for an in-flight `Open` and for the read-ahead goroutine. If they have not returned 30 s after cancellation, it returns `sdk.source.reader_not_stopped` and skips the connector's `Teardown`. `Open` after `Teardown` is refused. This source pins batching off (`sdk.batch.size: 0`, `sdk.batch.delay: 0`), so it runs in passthrough mode by default: there is no read-ahead goroutine, and the 30 s wait covers `Open` only. The `ReceiveMessage` long poll returns when its context is cancelled, and Teardown deletes nothing, so a stop cannot acknowledge a record.\n\n## Known gap, not in this connector\n\nWith batching off, which is this source's default (`sdk.batch.size` and `sdk.batch.delay` pinned to 0), the SDK calls `Read` directly. At Teardown it cancels the `Read` context, waits up to a minute for it, then calls the connector's `Teardown` even if `Read` is still running ([conduit-connector-sdk#453](https://github.com/ConduitIO/conduit-connector-sdk/issues/453)). Here that is harmless: `Read` returns when its context is cancelled, and this source's `Teardown` only closes idle HTTP connections.\n\n## Not tested\n\n- The 10-attribute limit against AWS SQS, and how AWS rejects a message over it. LocalStack does not enforce the limit; the value and the rejection come from the AWS documentation.\n- The \"at most 8\" count under Upgrading in a real Conduit pipeline. It is derived from the code: the SDK adds `opencdc.readAt` and Conduit adds `conduit.source.connector.id`. The round-trip test covers only the SDK's key (9 attributes plus `opencdc.readAt`).\n- A live redelivery of a message the source refuses. The no-delete behaviour is tested against a fake SQS endpoint; the redelivery after the visibility timeout rests on SQS semantics.\n\n## Upgrading\n\n- **Consumers of record metadata:** expect the new `sqs.dataType.\u003cname\u003e` keys on `Number`, `Binary` and labelled attributes, and base64 values for `Binary` attributes. Plain `String` attributes are unchanged.\n- **SQS destination, attribute count:** Conduit adds `opencdc.readAt` and `conduit.source.connector.id` to every record, so an SQS to SQS pipeline forwards at most 8 of a message's own attributes; a message with 9 or 10 fails with `sqs.too_many_message_attributes`. Records from other sources count every metadata key. Drop keys with the `field.exclude` processor until 10 or fewer remain.\n- **SQS source, poison messages:** a message the source refuses stops the pipeline each time it is redelivered. Give the queue a redrive policy (`maxReceiveCount`) so SQS moves such a message to a dead-letter queue, or delete it and fix the producer, then restart the pipeline. Two caveats:\n  - With `aws.maxNumberOfMessages` above 1 (the default is 1), healthy messages received in the same call after the refused one are not deleted either, so they are received again on every restart. They can reach `maxReceiveCount` and be moved to the dead-letter queue with it.\n  - On a FIFO queue the refused message blocks its message group until it is moved or deleted.\n\nRolling back to v0.3.2 needs no migration; positions did not change. v0.3.2 crashes again on Binary attributes, and its destination sends `sqs.dataType.*` keys as String attributes.\n\n## Other changes\n\n- The binary and the docs now use one generated spec; batching stays off by default, as in every earlier release ([#689](https://github.com/conduitio-labs/conduit-connector-sqs/pull/689)).\n- AWS SDK and `smithy-go` updates ([#690](https://github.com/conduitio-labs/conduit-connector-sqs/pull/690), [#691](https://github.com/conduitio-labs/conduit-connector-sqs/pull/691), [#692](https://github.com/conduitio-labs/conduit-connector-sqs/pull/692), [#696](https://github.com/conduitio-labs/conduit-connector-sqs/pull/696), [#698](https://github.com/conduitio-labs/conduit-connector-sqs/pull/698)).\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-sqs/compare/v0.3.2...v0.4.0\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-21T19:29:20Z",
+        "html_url": "https://github.com/conduitio-labs/conduit-connector-sqs/releases/tag/v0.4.0",
+        "assets": [
+          {
+            "name": "conduit-connector-sqs_0.4.0_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:32:43Z",
+            "updated_at": "2026-12-21T19:32:44Z",
+            "download_count": 1,
+            "size": 9534955
+          },
+          {
+            "name": "conduit-connector-sqs_0.4.0_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:32:44Z",
+            "updated_at": "2026-12-21T19:32:45Z",
+            "download_count": 1,
+            "size": 10296074
+          },
+          {
+            "name": "conduit-connector-sqs_0.4.0_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:32:44Z",
+            "updated_at": "2026-12-21T19:32:45Z",
+            "download_count": 1,
+            "size": 9079070
+          },
+          {
+            "name": "conduit-connector-sqs_0.4.0_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Linux_i386.tar.gz",
+            "created_at": "2026-12-21T19:32:44Z",
+            "updated_at": "2026-12-21T19:32:47Z",
+            "download_count": 1,
+            "size": 9549001
+          },
+          {
+            "name": "conduit-connector-sqs_0.4.0_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:32:42Z",
+            "updated_at": "2026-12-21T19:32:43Z",
+            "download_count": 1,
+            "size": 10042463
+          },
+          {
+            "name": "conduit-connector-sqs_0.4.0_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Windows_arm64.tar.gz",
+            "created_at": "2026-12-21T19:32:42Z",
+            "updated_at": "2026-12-21T19:32:43Z",
+            "download_count": 1,
+            "size": 9180177
+          },
+          {
+            "name": "conduit-connector-sqs_0.4.0_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Windows_i386.tar.gz",
+            "created_at": "2026-12-21T19:32:42Z",
+            "updated_at": "2026-12-21T19:32:43Z",
+            "download_count": 1,
+            "size": 9975890
+          },
+          {
+            "name": "conduit-connector-sqs_0.4.0_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/conduit-connector-sqs_0.4.0_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-21T19:32:42Z",
+            "updated_at": "2026-12-21T19:32:43Z",
+            "download_count": 1,
+            "size": 10332106
+          },
+          {
+            "name": "sqs_v0.4.0_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_darwin_amd64.tar.gz",
+            "created_at": "2026-12-21T19:31:29Z",
+            "updated_at": "2026-12-21T19:31:30Z",
+            "download_count": 2,
+            "size": 10154118
+          },
+          {
+            "name": "sqs_v0.4.0_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:31:29Z",
+            "updated_at": "2026-12-21T19:31:29Z",
+            "download_count": 2,
+            "size": 9546
+          },
+          {
+            "name": "sqs_v0.4.0_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_darwin_arm64.tar.gz",
+            "created_at": "2026-12-21T19:32:10Z",
+            "updated_at": "2026-12-21T19:32:11Z",
+            "download_count": 3,
+            "size": 9350861
+          },
+          {
+            "name": "sqs_v0.4.0_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:32:10Z",
+            "updated_at": "2026-12-21T19:32:10Z",
+            "download_count": 2,
+            "size": 9546
+          },
+          {
+            "name": "sqs_v0.4.0_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_linux_amd64.tar.gz",
+            "created_at": "2026-12-21T19:30:08Z",
+            "updated_at": "2026-12-21T19:30:10Z",
+            "download_count": 2,
+            "size": 9920619
+          },
+          {
+            "name": "sqs_v0.4.0_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:30:08Z",
+            "updated_at": "2026-12-21T19:30:09Z",
+            "download_count": 2,
+            "size": 9687
+          },
+          {
+            "name": "sqs_v0.4.0_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_linux_arm64.tar.gz",
+            "created_at": "2026-12-21T19:30:49Z",
+            "updated_at": "2026-12-21T19:30:50Z",
+            "download_count": 2,
+            "size": 8913436
+          },
+          {
+            "name": "sqs_v0.4.0_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/conduitio-labs/conduit-connector-sqs/releases/download/v0.4.0/sqs_v0.4.0_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-21T19:30:49Z",
+            "updated_at": "2026-12-21T19:30:49Z",
+            "download_count": 2,
+            "size": 9452
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.3.2",
         "name": "v0.3.2",
         "body": "## What's Changed\n* ci: fix the GoReleaser release workflow by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-sqs/pull/611\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.6 to 1.20.9 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/612\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.51.0 to 1.52.4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/614\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.5 to 1.33.9 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/615\n* ci: pin connector-publish-action and checkout by SHA in publish.yml by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-sqs/pull/617\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.52.4 to 1.52.5 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/621\n* go.mod: Bump github.com/aws/smithy-go from 1.28.5 to 1.28.6 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/623\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.47.3 to 1.47.4 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/624\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.9 to 1.33.11 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/628\n* go.mod: Bump github.com/aws/smithy-go from 1.28.6 to 1.28.7 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/630\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.11 to 1.20.12 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/631\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.12 to 1.20.13 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/636\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.11 to 1.33.13 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/637\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.13 to 1.20.15 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/639\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.52.5 to 1.52.10 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/641\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.13 to 1.33.15 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/642\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.52.10 to 1.52.11 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/643\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.15 to 1.20.16 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/645\n* go.mod: Bump github.com/aws/smithy-go from 1.28.8 to 1.28.9 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/647\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.20.16 to 1.20.17 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/648\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.15 to 1.33.17 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/649\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.17 to 1.33.18 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/651\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.52.11 to 1.53.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/652\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.18 to 1.33.19 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/654\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.19 to 1.33.21 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/656\n* go.mod: Bump github.com/aws/smithy-go from 1.28.9 to 1.28.10 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/658\n* go.mod: Bump github.com/aws/smithy-go from 1.28.10 to 1.28.11 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/659\n* go.mod: Bump github.com/aws/aws-sdk-go-v2 from 1.48.0 to 1.48.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/660\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/credentials from 1.21.3 to 1.21.5 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/664\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.53.0 to 1.53.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/665\n* go.mod: Bump github.com/aws/smithy-go from 1.28.11 to 1.28.12 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/669\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.21 to 1.33.25 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/670\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.53.2 to 1.53.3 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/668\n* ci: bump connector-publish-action to v1.0.8 by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-sqs/pull/673\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.25 to 1.33.26 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/674\n* go.mod: Bump github.com/aws/smithy-go from 1.28.12 to 1.28.13 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/675\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/config from 1.33.26 to 1.33.27 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/678\n* go.mod: Bump github.com/aws/smithy-go from 1.28.13 to 1.28.14 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/680\n* go.mod: Bump github.com/aws/aws-sdk-go-v2/service/sqs from 1.53.3 to 1.54.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/681\n* go.mod: Bump github.com/aws/smithy-go from 1.29.0 to 1.30.0 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/686\n* go.mod: Bump github.com/aws/smithy-go from 1.30.0 to 1.30.1 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/687\n* fix(deps): bump conduit-commons to v0.14.0 for the October Avro advisories, release v0.3.2 by @devarismeroxa in https://github.com/conduitio-labs/conduit-connector-sqs/pull/688\n* go.mod: Bump github.com/conduitio/conduit-connector-sdk from 0.14.1 to 0.18.2 by @dependabot[bot] in https://github.com/conduitio-labs/conduit-connector-sqs/pull/677\n\n\n**Full Changelog**: https://github.com/conduitio-labs/conduit-connector-sqs/compare/v0.3.1...v0.3.2",
@@ -43447,7 +45427,7 @@
             "size": 9487
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.3.1",
