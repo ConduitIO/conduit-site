@@ -121,11 +121,11 @@ Most running pipelines resume with no change. Check these cases first:
   release notes measured about 1 GB of retained WAL in 15 seconds on Postgres 17.5, so a slot that retains tens of GB
   (a long-stopped pipeline, a large backlog) can run out of time and be refused with
   `postgres.source.slot_identity_check_failed`, whose message names this case. Raise the timeout for that start (for
-  example `1h`) and set it back once the source runs. If the slot already exists but the source's publication does not, the same code is
-  returned with the same timeout advice, but raising the timeout will not help: create the publication first
+  example `1h`) and set it back once the source runs. On Postgres 17 and earlier, the same code and timeout advice
+  also appear when a source points at an existing slot whose WAL predates the source's publication. Neither raising the
+  timeout nor creating the publication helps there; give the source its own `logrepl.slotName`
   ([#562](https://github.com/ConduitIO/conduit-connector-postgres/issues/562)). Later starts stop at the tag the first
-  run writes. This query
-  shows how much each slot retains:
+  run writes. This query shows how much each slot retains:
 
   ```sql
   SELECT slot_name, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(), confirmed_flush_lsn))
