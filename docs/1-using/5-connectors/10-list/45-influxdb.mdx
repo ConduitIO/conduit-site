@@ -221,7 +221,7 @@ pipelines:
           url: ""
           # Measurement is the measurement name to insert data into.
           # Type: string
-          measurement: "{{ index .Metadata "opencdc.collection" }}"
+          measurement: "{{ index .Metadata \"opencdc.collection\" }}"
           # Maximum delay before an incomplete batch is written to the
           # destination.
           # Type: duration

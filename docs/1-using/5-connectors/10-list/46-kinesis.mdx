@@ -222,7 +222,7 @@ pipelines:
           # for each record to determine the stream name. By default, the stream
           # name is the value of the `opencdc.collection` metadata field.
           # Type: string
-          streamName: "{{ index .Metadata "opencdc.collection" }}"
+          streamName: "{{ index .Metadata \"opencdc.collection\" }}"
           # Maximum delay before an incomplete batch is written to the
           # destination.
           # Type: duration
