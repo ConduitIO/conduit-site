@@ -194,7 +194,7 @@ pipelines:
           aws.delayTime: ""
           # The sqs queue name
           # Type: string
-          aws.queue: "{{ index .Metadata "opencdc.collection" }}"
+          aws.queue: "{{ index .Metadata \"opencdc.collection\" }}"
           # The URL for AWS (internal use only).
           # Type: string
           aws.url: ""

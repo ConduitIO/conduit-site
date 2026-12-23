@@ -295,7 +295,7 @@ pipelines:
           queue.skipDeclare: "false"
           # The routing key to use when publishing to an exchange
           # Type: string
-          routingKey: "{{ index .Metadata "rabbitmq.routingKey" }}"
+          routingKey: "{{ index .Metadata \"rabbitmq.routingKey\" }}"
           # The path to the CA certificate to use for TLS
           # Type: string
           tls.caCert: ""

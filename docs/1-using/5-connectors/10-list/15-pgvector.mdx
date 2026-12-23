@@ -186,7 +186,7 @@ pipelines:
           # Supports a Go template evaluated per record (default: the record's
           # OpenCDC collection), matching the Postgres connector's convention.
           # Type: string
-          table: "{{ index .Metadata "opencdc.collection" }}"
+          table: "{{ index .Metadata \"opencdc.collection\" }}"
           # TextColumn is the TEXT column that receives the chunk text, read
           # from the record payload field TextField. Leave empty (the default)
           # to not store the text; a RAG consumer then has to join back to the
