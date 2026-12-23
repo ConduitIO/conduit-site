@@ -21548,6 +21548,194 @@
     "fork_count": 12,
     "releases": [
       {
+        "tag_name": "v0.28.5",
+        "name": "v0.28.5",
+        "body": "Fixes [#557](https://github.com/ConduitIO/conduit-connector-postgres/issues/557): deleting a source could drop\nanother source's replication slot. Every source defaults to the slot `conduitslot` and the publication `conduitpub`,\nso two sources on one database share a slot unless one of them sets its own name. Deleting either one terminated the\nconnection streaming from the slot, dropped the slot and dropped the publication, whoever used them; the other source\nlost its slot and every change it had not delivered. A new source could also take over a stopped source's slot and\nconsume its changes.\n\nFrom v0.28.5 a source never takes over or drops a slot or publication it cannot prove it created. Design:\n`docs/design-documents/20261222-slot-ownership.md`. The position format stays 7. Two settings are added,\n`logrepl.allowSlotTakeover` and `logrepl.allowPublicationFilters`.\n\n## What changes\n\n- **Owner tags.** The slot identity beacons the source writes into the WAL also carry an owner tag (a hash of the\n  Conduit connector ID and the slot name), and the source writes one more when its stream stops. The last tag a slot\n  still decodes names the source that owns it. A publication the source creates carries its owner tag in its comment.\n- **A new source refuses a slot it did not create.** A source with no saved position that finds an existing slot of\n  its name, streamed from or idle, refuses to start with **`postgres.source.slot_owned_elsewhere`** unless the slot\n  carries its own owner tag (an earlier start that stopped before saving a position). A slot that appears between the\n  check and the slot creation is refused the same way.\n- **Deleting a source drops only its own slot and publication.** The slot is dropped only if its last owner tag is the\n  deleted connector's. The connection streaming from a slot is never terminated: a slot still in use after 10 seconds\n  is kept. The publication is dropped only if the connector created it and no logical replication slot remains in the\n  database. Everything kept is logged as **`postgres.cleanup.slot_kept`** or **`postgres.cleanup.publication_kept`**\n  with the reason and the statement that drops it by hand; the delete itself succeeds.\n- **A restart before the first acknowledgement refuses a slot that is gone.** A source with no saved position\n  creates its slot only on the connector's first start, which Conduit announces with `LifecycleOnCreated`. Any other\n  start with no position, whose slot does not exist, is refused with **`postgres.source.start_position_lost`**. Before,\n  it created a new slot at the current WAL and started: every change the first run read but never got acknowledged,\n  and every change made while no slot existed, was skipped with no error (found while answering review round 1 on\n  #558). This includes `snapshotMode: initial`, since a new snapshot does not bring back rows deleted in the\n  meantime. A restart whose own slot passes the owner check and is dropped before the source opens it is refused\n  the same way, and never creates a slot (review round 2 on #558). One that is dropped and created again under the\n  same name in that window is refused with **`postgres.source.slot_replaced`**: the start holds the slot to the\n  `confirmed_flush_lsn` it read before the owner check (review round 3 on #558). The refusal also covers a first start that failed\n  before it created its slot (for example refused with `publication_mismatch`, or a connection error): Conduit\n  announces the first start once, so the next start cannot tell it from a lost slot. Nothing was lost then: recreate\n  the connector after fixing the cause instead of starting it again. The structural fix (create the slot when Conduit\n  announces the first start, so a failed first `Open` can be retried) is tracked in #560.\n  Hosts that do not call `LifecycleOnCreated` (embedders, Conduit versions without lifecycle events) must call it\n  before a new source's first `Open`.\n- **A slot dropped while the source streams** stops the read with **`postgres.source.slot_lost`** instead of the\n  server's `terminating connection due to administrator command` error. So does a slot dropped during the snapshot\n  (the slot is not in use then), at the hand-off to CDC; before, that error carried no code. A slot dropped **and\n  created again** under the same name while the source streams stops the read with\n  **`postgres.source.slot_replaced`**: the slot found has a `confirmed_flush_lsn` past every position the source's\n  own slot could have reached (review round 4 on #558). A walsender ended with the slot kept still stops with the\n  server's error, and the restart resumes from that slot.\n- **Not in this release:** a publication altered while the source streams (a table removed, or a row filter added)\n  is not detected until the next start, which refuses it; until then the stream misses those changes. Tracked in\n  #559.\n- **Sources with a saved position resume as before.** Their position proves the slot (slot identity, v0.17.5), and\n  a slot last used by v0.28.4 or earlier carries no owner mark and is accepted with no setting (see Upgrade for the\n  exceptions). One case is new: a source with a saved position whose slot carries **another** connector's owner\n  mark is refused with `postgres.source.slot_owned_elsewhere`. That happens when `logrepl.slotName` is changed to the\n  name of another source's slot that has not moved past this source's position; before, the source streamed from it\n  and consumed the other source's changes. `logrepl.allowSlotTakeover: true` still takes it over on purpose.\n- **A publication that filters a configured table is refused.** From Postgres 15 a publication can carry a row\n  filter (`FOR TABLE t WHERE ...`) or a column list (`FOR TABLE t (a, b)`). Postgres then leaves out the rows the\n  filter rejects and the columns not listed before the source sees them, with no error. A start on such a\n  publication (a filter on a configured table, or on a partition or partition root of one) is now refused with\n  **`postgres.source.publication_filtered`**, which names the tables. If the filtering is on purpose, set\n  `logrepl.allowPublicationFilters: true`; every start then logs `postgres.source.publication_filters_accepted`.\n  This applies to running pipelines too. The connector never creates a filtered publication.\n\n## `postgres.source.slot_owned_elsewhere`\n\n- **Cause.** The source has no saved position and its `logrepl.slotName` names a slot it did not create: another\n  connection streams from it, another source owns it, it carries no owner tag (created by hand, by another client, or\n  by a connector version before v0.28.5 that has not run since), it belongs to another database, or the server\n  cannot carry owner tags (Postgres 13, a standby). Most often: a second source on the same database with the default\n  `conduitslot`.\n- **Remedy.** Give the source its own `logrepl.slotName` and `logrepl.publicationName`. If the slot is left over and\n  nothing uses it, drop it: `SELECT pg_drop_replication_slot('\u003cslot\u003e')`. To take a slot over on purpose, start once\n  with `logrepl.allowSlotTakeover: true` (logged as `postgres.source.slot_takeover_accepted`) and remove it afterwards.\n  Taking over a slot that another source or client still uses is data loss for that one. It can also lose changes\n  this source has not read yet: if this source ran before on a slot of this name and that slot was dropped and\n  created again, the takeover adopts the new slot, and the changes the old one held that were never delivered are\n  lost. Set it only when you accept that.\n\n## Who is affected\n\n- **Two sources with the same slot name on one database.** The second one now refuses to start instead of sharing\n  the slot. Give it a slot and publication of its own.\n- **A source recreated to re-snapshot.** Deleting the old connector drops its slot only if it ran on v0.28.5 or later\n  since its last start (its slot carries an owner tag). Otherwise the slot is kept with `postgres.cleanup.slot_kept`,\n  and the new connector refuses it: drop the old slot first, or give the new connector its own `logrepl.slotName`.\n- **Slots created by hand before the first start.** A new source refuses them. Start once with\n  `logrepl.allowSlotTakeover: true`, or let the source create the slot.\n- **Postgres 13 and standbys.** They cannot carry owner tags: deleting a source keeps its slot (logged), and a new\n  source refuses an existing slot.\n- **Publications created before v0.28.5** carry no owner tag and are kept on delete, and so is any publication while\n  a logical replication slot remains in the database. A kept publication retains no WAL, but a source created later\n  with the same `logrepl.publicationName` uses it as it is. This release refuses that start when the publication does\n  not publish every configured table, or does not publish INSERT, UPDATE and DELETE\n  (**`postgres.source.publication_mismatch`**, #511): before, the source started and silently read nothing of the\n  missing tables. The usual trigger is the re-snapshot procedure after adding a table: add the table to the\n  publication (`ALTER PUBLICATION \u003cname\u003e ADD TABLE \u003ctable\u003e`) or drop the publication before recreating the connector.\n  A publication that publishes more tables than configured is accepted, as before. This check also applies to\n  pipelines that resume from a saved position: one whose `tables` lists a table its publication does not publish now\n  fails to start instead of running without that table's changes.\n\n**A kept slot retains WAL on the server.** After deleting a source, look for `postgres.cleanup.slot_kept` and drop the\nslot once you know nothing uses it.\n\n## Upgrade\n\nMost running pipelines resume with no change. Check these cases before upgrading:\n\n- **A pipeline whose source has not acknowledged a record yet** (it has no saved position) holds a slot that v0.28.4\n  created with no owner mark. On v0.28.5 its start is not a first start, so it refuses the slot with\n  `postgres.source.slot_owned_elsewhere`. Start it once with `logrepl.allowSlotTakeover: true` and remove the setting\n  afterwards. Do not drop the slot instead: the next start would be refused with `postgres.source.start_position_lost`.\n- **A pipeline whose publication does not publish every configured table or operation**, or **filters a configured\n  table** (row filter or column list, Postgres 15+), refuses to start with `postgres.source.publication_mismatch` or\n  `postgres.source.publication_filtered`. Both mean the source was missing changes on v0.28.4. Fix the publication, or\n  for filters on purpose set `logrepl.allowPublicationFilters: true`.\n- **The first start on v0.28.5 reads the WAL each slot retains** to look for another source's owner mark, because a\n  v0.28.4 slot carries none yet and only the last mark decides. The read is bounded by\n  `logrepl.slotIdentity.checkTimeout` (default 10m). Measured on Postgres 17.5: about 1 GB of retained WAL in\n  15 seconds, so a slot that retains tens of GB (a long-stopped pipeline, a large backlog) can run out of time and be\n  refused with `postgres.source.slot_identity_check_failed`, whose message names this case. Raise the timeout for that\n  start (for example `1h`), and set it back once the source runs. It is a one-time cost: the run marks the slot, and\n  later starts stop at the mark. `SELECT slot_name, pg_size_pretty(pg_wal_lsn_diff(pg_current_wal_lsn(),\n  confirmed_flush_lsn)) FROM pg_replication_slots` shows how much each slot retains.\n\n`make test-upgrade-owned-slot` (`test/upgrade/run-owned-slot.sh`) runs a source on\nv0.28.4, then with this build: deletes another connector configured with the same slot name (the slot is kept;\nv0.28.4 dropped it), resumes from the v0.28.4 position with no setting and delivers the next change, refuses a new\nconnector with the same slot name, and deletes the upgraded source (its slot is dropped).\n\n## Rollback\n\nRolling back to v0.28.4 is safe. The owner tag follows the beacon's MAC, and v0.28.4 skips fields it does not know,\nso it still proves its slot by the beacons this version wrote. v0.28.4 deletes slots and publications as before.\n\n## Tests\n\n- `TestSlotOwner_TwoSourcesDefaultSlot_SecondRefused`: two sources with the default names; the second refuses to start\n  while the first streams and while it is stopped. Fails on v0.28.4 (the second opens).\n- `TestSlotOwner_DeleteSecondSource_KeepsFirstSlot`: deleting the second source while the first streams, and while it\n  is stopped, keeps the first's slot and publication, and the first delivers every change; deleting the first drops\n  both. Fails on v0.28.4 (the first source's walsender is terminated and the slot dropped).\n- `TestSlotOwner_AllowSlotTakeover`, `TestSlotOwner_OwnSlotWithoutPosition_Used`,\n  `TestSlotOwner_DeleteAfterBusyStop_DropsOwnSlot`, `TestSlotOwner_ForeignInactiveSlot_RefusedThenTakenOver`,\n  `TestSlotOwner_SlotCreatedAfterCheck_Refused`, and the `Test_Cleanup_*` tests in `source/logrepl`.\n- `TestSlotOwnerUpgrade_FromV0284` through `test/upgrade/run-owned-slot.sh`.\n- Review round 2 on #558: `TestStartPositionLost_SlotDroppedAfterOwnerCheck_Refused` (the slot dropped after the\n  owner check; fails without the fix: the restart opens on a new slot),\n  `TestCombinedIterator_SlotDroppedDuringSnapshot_SlotLost`, `TestPublicationFilters_*` (fail on v0.28.4: the source\n  starts on a filtered publication), `TestCheckResumeOwner_Timeout_NamesUpgradeCost`, and the external-state case\n  `TestExternalState_SlotDroppedBeforeFirstAck`.\n- Review round 3 on #558: `TestSlotOwner_SlotReplacedAfterOwnerCheck_Refused` (the slot dropped and created again\n  after the owner check; fails without the fix: the restart streams from the new slot and row 1 is never delivered),\n  `TestSlotIdentity_SlotReplacedRightAfterCreate_Refused` (the same for a slot the start created, replaced before the\n  read that follows `CREATE_REPLICATION_SLOT`; fails without the fix the same way),\n  `TestSlotOwner_FreshStartOwnerCheckFailed_Coded`, `TestPublicationFilters_ImportMode_Refused` and\n  `TestPublicationFilters_CombinedConfigWiring`.\n- Review round 4 on #558: `TestCDCIterator_SlotReplacedMidRun_SlotReplaced` (the slot dropped and created again while\n  the source streams, before and after an ack; fails without the fix: the read stops with the server's 57P01 error\n  and no code), `TestCDCIterator_WalsenderTerminatedMidRun_SlotKept_NotReplaced` (a walsender ended with the slot\n  kept is not taken for a replacement), `TestHeldConfirmedLimit`, `TestSlotTakeover_TextsNameThisSourcesLoss` and\n  `TestReplacedAcceptedText_NoSavedPosition`.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-postgres/compare/v0.28.4...v0.28.5\n",
+        "draft": false,
+        "prerelease": false,
+        "published_at": "2026-12-22T21:10:28Z",
+        "html_url": "https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.5",
+        "assets": [
+          {
+            "name": "conduit-connector-postgres_0.28.5_Darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Darwin_arm64.tar.gz",
+            "created_at": "2026-12-22T21:15:13Z",
+            "updated_at": "2026-12-22T21:15:17Z",
+            "download_count": 1,
+            "size": 9716039
+          },
+          {
+            "name": "conduit-connector-postgres_0.28.5_Darwin_x86_64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Darwin_x86_64.tar.gz",
+            "created_at": "2026-12-22T21:15:12Z",
+            "updated_at": "2026-12-22T21:15:13Z",
+            "download_count": 1,
+            "size": 10488326
+          },
+          {
+            "name": "conduit-connector-postgres_0.28.5_Linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Linux_arm64.tar.gz",
+            "created_at": "2026-12-22T21:15:12Z",
+            "updated_at": "2026-12-22T21:15:13Z",
+            "download_count": 1,
+            "size": 9250174
+          },
+          {
+            "name": "conduit-connector-postgres_0.28.5_Linux_i386.tar.gz",
+            "os": "linux",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Linux_i386.tar.gz",
+            "created_at": "2026-12-22T21:15:12Z",
+            "updated_at": "2026-12-22T21:15:13Z",
+            "download_count": 1,
+            "size": 9777906
+          },
+          {
+            "name": "conduit-connector-postgres_0.28.5_Linux_x86_64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Linux_x86_64.tar.gz",
+            "created_at": "2026-12-22T21:15:10Z",
+            "updated_at": "2026-12-22T21:15:11Z",
+            "download_count": 1,
+            "size": 10232469
+          },
+          {
+            "name": "conduit-connector-postgres_0.28.5_Windows_arm64.tar.gz",
+            "os": "windows",
+            "arch": "arm64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Windows_arm64.tar.gz",
+            "created_at": "2026-12-22T21:15:10Z",
+            "updated_at": "2026-12-22T21:15:11Z",
+            "download_count": 1,
+            "size": 9351515
+          },
+          {
+            "name": "conduit-connector-postgres_0.28.5_Windows_i386.tar.gz",
+            "os": "windows",
+            "arch": "386",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Windows_i386.tar.gz",
+            "created_at": "2026-12-22T21:15:10Z",
+            "updated_at": "2026-12-22T21:15:11Z",
+            "download_count": 1,
+            "size": 10202455
+          },
+          {
+            "name": "conduit-connector-postgres_0.28.5_Windows_x86_64.tar.gz",
+            "os": "windows",
+            "arch": "amd64",
+            "content_type": "application/gzip",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/conduit-connector-postgres_0.28.5_Windows_x86_64.tar.gz",
+            "created_at": "2026-12-22T21:15:10Z",
+            "updated_at": "2026-12-22T21:15:12Z",
+            "download_count": 1,
+            "size": 10524766
+          },
+          {
+            "name": "postgres_v0.28.5_darwin_amd64.tar.gz",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_darwin_amd64.tar.gz",
+            "created_at": "2026-12-22T21:12:01Z",
+            "updated_at": "2026-12-22T21:12:01Z",
+            "download_count": 1,
+            "size": 10314242
+          },
+          {
+            "name": "postgres_v0.28.5_darwin_amd64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_darwin_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T21:12:00Z",
+            "updated_at": "2026-12-22T21:12:01Z",
+            "download_count": 1,
+            "size": 9499
+          },
+          {
+            "name": "postgres_v0.28.5_darwin_arm64.tar.gz",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_darwin_arm64.tar.gz",
+            "created_at": "2026-12-22T21:12:30Z",
+            "updated_at": "2026-12-22T21:12:36Z",
+            "download_count": 2,
+            "size": 9498189
+          },
+          {
+            "name": "postgres_v0.28.5_darwin_arm64.tar.gz.sigstore.json",
+            "os": "darwin",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_darwin_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T21:12:30Z",
+            "updated_at": "2026-12-22T21:12:30Z",
+            "download_count": 1,
+            "size": 9409
+          },
+          {
+            "name": "postgres_v0.28.5_linux_amd64.tar.gz",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_linux_amd64.tar.gz",
+            "created_at": "2026-12-22T21:11:02Z",
+            "updated_at": "2026-12-22T21:11:03Z",
+            "download_count": 1,
+            "size": 10081735
+          },
+          {
+            "name": "postgres_v0.28.5_linux_amd64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "amd64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_linux_amd64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T21:11:02Z",
+            "updated_at": "2026-12-22T21:11:03Z",
+            "download_count": 1,
+            "size": 9452
+          },
+          {
+            "name": "postgres_v0.28.5_linux_arm64.tar.gz",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/x-gtar",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_linux_arm64.tar.gz",
+            "created_at": "2026-12-22T21:11:32Z",
+            "updated_at": "2026-12-22T21:11:32Z",
+            "download_count": 1,
+            "size": 9051958
+          },
+          {
+            "name": "postgres_v0.28.5_linux_arm64.tar.gz.sigstore.json",
+            "os": "linux",
+            "arch": "arm64",
+            "content_type": "application/json",
+            "browser_download_url": "https://conduit.gateway.scarf.sh/connector/download/ConduitIO/conduit-connector-postgres/releases/download/v0.28.5/postgres_v0.28.5_linux_arm64.tar.gz.sigstore.json",
+            "created_at": "2026-12-22T21:11:32Z",
+            "updated_at": "2026-12-22T21:11:32Z",
+            "download_count": 1,
+            "size": 9452
+          }
+        ],
+        "is_latest": true
+      },
+      {
         "tag_name": "v0.28.4",
         "name": "v0.28.4",
         "body": "Fixes [#553](https://github.com/ConduitIO/conduit-connector-postgres/issues/553): an `UPDATE` that changes a primary key column left the old row in every destination except the Postgres destination. A key-changing `UPDATE` is now a `delete` of the old key followed by a `create` of the new key ([#555](https://github.com/ConduitIO/conduit-connector-postgres/pull/555)). The position format version stays 7, configuration does not change, and the Debezium output does not change.\n\n## Behaviour change: a key-changing UPDATE is a delete and a create\n\nUp to v0.28.3, an `UPDATE` that changed a primary key column (of a single-column or a composite key) reached the destination as one `update` record keyed by the new key. The old key was only in the metadata field `postgres.key.old`, which only this connector's destination reads. Every other destination upserted the new row and kept the row under the old key.\n\nFrom v0.28.4 it is two records, in this order:\n\n1. a `delete` of the old key: the record a `DELETE` of the old row gives. Its `Before` is the old row under `REPLICA IDENTITY FULL`, and empty otherwise.\n2. a `create` of the new key, carrying the new row.\n\nNeither record carries `postgres.key.old` or `postgres.key.check`.\n\n**Who is affected**\n\n- **Destinations other than the Postgres destination** (Kafka, S3, Snowflake, a vector store, any destination that applies records by key). They now remove the old row. Rows that earlier key changes left behind stay in the destination after the upgrade; see Upgrade for how to remove them.\n- **Consumers that read `postgres.key.old`** from update records (a processor, a downstream service reading a topic). They get a `delete` record for the old key instead. Change them to handle the delete.\n- **The Postgres destination.** Nothing to do. It applies the pair as any delete and create. Update records with `postgres.key.old` written by v0.27.0 to v0.28.3 (in flight at the upgrade, or in a dead-letter queue) are still applied as before.\n- **Debezium mode** is unchanged: a key change is one record (`debezium.op=u` with `debezium.old_key`), which the Debezium processor writes as delete, tombstone and create.\n\n## Postgres destination: a short window between the two records\n\nThe Postgres destination writes the delete and the create in one transaction when both are in one batch. With the default batching (`sdk.batch.size: 1000`, `sdk.batch.delay: 100ms`) that is the usual case, because the two records are adjacent. With `sdk.batch.size: 1` the pair is always split. When a batch ends between them, a reader of the destination table sees the old row gone and the new row not yet written until the next batch commits. A crash in that window loses nothing: the source delivers the create again on restart (see Positions). If readers must never see the row missing, this is a change from v0.28.3, where the destination did both in one transaction.\n\n## Positions and the new error code\n\nThe `create` has the position the single `update` had. The `delete` has a position just below it, with the new field `key_change_delete`. A restart after only the delete was acknowledged delivers the create, and nothing else from that change.\n\nOn that restart the first change the replication slot delivers must be the same key change. If it is not, the source stops with:\n\n**`postgres.source.key_change_resume_mismatch`**\n\n- **Cause.** The pipeline restarted from the delete of a key change, but the slot delivered a different change first. The slot does not carry the stream the position came from: the pipeline was pointed at another database or slot, or the slot was dropped and recreated. The slot identity and transaction checks normally refuse that case earlier.\n- **Remedy.** Check that the pipeline reads the database and the slot it was started on. If the slot was replaced, re-snapshot the table: start a new pipeline, or reset the position. The error names the expected change key, the change delivered instead and its WAL LSN.\n\nThe other key-change stops are unchanged: `postgres.source.key_change_unsupported` for a deferrable primary key, a key change whose new row has no value for an unchanged TOASTed column (under `REPLICA IDENTITY DEFAULT` or `USING INDEX`; `FULL` backfills it), or a key type the connector does not carry (a float or array key).\n\n## Rollback\n\nRolling back to v0.28.2 or v0.28.3 gives duplicates only, never a gap. Those versions ignore `key_change_delete`. From a position at a key change's delete they deliver that key change again as their single `update` with `postgres.key.old`, so the delete reaches the destination twice. From any other position the rollback is exact. Key changes after the rollback are emitted the old way, with the old-row problem of #553 for non-Postgres destinations. `make test-downgrade-key-change` checks this against v0.28.2 on a real server.\n\n## Tests\n\n- `TestSource_KeyChange_GenericDestination` applies the records to a table by key, as a generic destination does, and checks the result matches the source. It fails without the fix in all four cases (single and composite keys, `DEFAULT` and `FULL` replica identity).\n- `TestSource_KeyChange_ResumeAfterDelete` restarts from the delete, from the create and from neighbouring positions, at the start of a transaction and in the middle of one, and checks what is delivered. It includes a delete position without `key_change_delete`, as v0.28.2 and v0.28.3 read it.\n- `TestCDCHandler_KeyChangeResume` covers the mismatch stop; the position property tests cover `key_change_delete`.\n\nDesign: `docs/design-documents/20261221-key-change-delete-create.md`.\n\n## Upgrade\n\nNothing to do for the Postgres destination. Change any consumer that reads `postgres.key.old`.\n\nFor other destinations, rows that key changes left behind before the upgrade are still there. **A plain re-snapshot does not remove them.** A snapshot emits a record for each row that exists in the source now. It emits no delete for a key that no longer exists there, so the destination keeps the stale row. Remove the stale rows in one of these ways:\n\n- Compare the destination's keys with the source table's keys, and delete every destination row whose key is not in the source.\n- Empty the destination table (or topic, or prefix), then re-snapshot into it.\n\n**Full Changelog**: https://github.com/ConduitIO/conduit-connector-postgres/compare/v0.28.3...v0.28.4\n",
@@ -21733,7 +21921,7 @@
             "size": 9268
           }
         ],
-        "is_latest": true
+        "is_latest": false
       },
       {
         "tag_name": "v0.28.3",

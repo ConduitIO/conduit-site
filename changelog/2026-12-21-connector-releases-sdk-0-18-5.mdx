@@ -10,7 +10,10 @@ Twenty-eight connector releases came out on December 21, on connector SDK v0.18.
 known data-loss bug on tables with a composite or non-unique key; do not use it. v0.2.2, a follow-up release on December 22,
 fixes it and is the version to use, but it is still exposed to [conduit#3816](https://github.com/ConduitIO/conduit/issues/3816) until the next Conduit release (see the Vitess section).**
 **Kinesis v0.3.0 has known data-loss gaps; [v0.3.1](/changelog/2026-12-22-kinesis-connector-0-3-1), released on
-December 22, fixes the three gaps that were in the connector; two narrow clock cases remain (see its release post).** Postgres v0.28.4 and MySQL
+December 22, fixes the three gaps that were in the connector; two narrow clock cases remain (see its release post).**
+**Postgres v0.28.4, like every earlier version, can lose data when two sources on one database share a replication
+slot, which they do with the default `logrepl.slotName`; [v0.28.5](/changelog/2026-12-22-postgres-connector-0-28-5),
+released on December 22, fixes it.** Postgres v0.28.4 and MySQL
 v0.7.2 change how an update that changes a row's key reaches the destination: it is now a delete of the old key and a
 create of the new one, so destinations other than the Postgres destination stop keeping the old row. Salesforce v0.5.5
 turns TLS back on for `insecureSkipVerify: true`. Kinesis v0.3.0 makes its position per shard, and SQS v0.4.0 stops
@@ -116,6 +119,11 @@ or `vitess.source.key_uniqueness_unknown`, and the destination with `vitess.dest
 [v0.28.3](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.3) ·
 [v0.28.4](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.4) ·
 [Connector page](/docs/using/connectors/list/postgres)
+
+**Update, December 22:** these versions, and every earlier one, can lose data when two sources on one database share
+a replication slot, which they do with the default `logrepl.slotName`
+([#557](https://github.com/ConduitIO/conduit-connector-postgres/issues/557)).
+[v0.28.5](/changelog/2026-12-22-postgres-connector-0-28-5) fixes it.
 
 **Breaking or behaviour changes (v0.28.4).** An `UPDATE` that changes a primary key column, of a single-column or a
 composite key, is now two records: a `delete` of the old key, then a `create` of the new key
