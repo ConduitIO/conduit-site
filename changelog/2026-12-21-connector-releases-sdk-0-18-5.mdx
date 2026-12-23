@@ -117,6 +117,11 @@ or `vitess.source.key_uniqueness_unknown`, and the destination with `vitess.dest
 [v0.28.4](https://github.com/ConduitIO/conduit-connector-postgres/releases/tag/v0.28.4) ·
 [Connector page](/docs/using/connectors/list/postgres)
 
+**Update, December 22:** these versions, and every earlier one, can lose data when two sources on one database share
+a replication slot, which they do with the default `logrepl.slotName`
+([#557](https://github.com/ConduitIO/conduit-connector-postgres/issues/557)).
+[v0.28.5](/changelog/2026-12-22-postgres-connector-0-28-5) fixes it.
+
 **Breaking or behaviour changes (v0.28.4).** An `UPDATE` that changes a primary key column, of a single-column or a
 composite key, is now two records: a `delete` of the old key, then a `create` of the new key
 ([#553](https://github.com/ConduitIO/conduit-connector-postgres/issues/553)). Up to v0.28.3 it was one `update` keyed by

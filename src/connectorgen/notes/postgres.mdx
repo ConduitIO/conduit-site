@@ -39,3 +39,20 @@ and the v0.26.0 change in its
 [v0.26.0 release notes](https://github.com/ConduitIO/conduit-connector-postgres/blob/v0.26.0/docs/releases/v0.26.0.md).
 
 :::
+
+:::warning Two sources sharing a replication slot (fixed in v0.28.5)
+
+Every version before v0.28.5, including v0.26.0 built in to Conduit v0.23, can lose data when two sources on one
+database use the same `logrepl.slotName`, which happens when both keep the default `conduitslot`
+([#557](https://github.com/ConduitIO/conduit-connector-postgres/issues/557)). Deleting either source drops the slot
+the other depends on, with every change it had not delivered, and a new source can take over a stopped source's slot
+and consume its changes. Give each source on a database its own `logrepl.slotName` and `logrepl.publicationName`.
+
+v0.28.5 never takes over or drops a slot or publication it cannot prove it created, and refuses such a start with
+`postgres.source.slot_owned_elsewhere`. Some pipelines refuse to start after the upgrade; read the
+[v0.28.5 release post](/changelog/2026-12-22-postgres-connector-0-28-5) before upgrading. Conduit's built-in
+connector moves to v0.28.5 in the next Conduit release
+([conduit#3831](https://github.com/ConduitIO/conduit/pull/3831)); until then, install the standalone plugin
+(`conduit connectors install postgres@0.28.5`, `standalone:postgres@v0.28.5`).
+
+:::
