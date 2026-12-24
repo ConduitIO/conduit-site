@@ -6,10 +6,10 @@ github.com/Masterminds/semver/v3 v3.5.0 h1:kQceYJfbupGfZOKZQg0kou0DgAKhzDg2NZPAw
 github.com/Masterminds/semver/v3 v3.5.0/go.mod h1:4V+yj/TJE1HU9XfppCwVMZq3I84lprf4nC11bSS5beM=
 github.com/Masterminds/sprig/v3 v3.3.0 h1:mQh0Yrg1XPo6vjYXgtf5OtijNAKJRNcTdOOGZe3tPhs=
 github.com/Masterminds/sprig/v3 v3.3.0/go.mod h1:Zy1iXRYNqNLUolqCpL4uhk6SHUMAOSCzdgBfDb35Lz0=
-github.com/conduitio/conduit-commons v0.13.1 h1:dl6Eh75ITkIvfh15cbkjShIqQPgnWsY6ykFNRRh3VYA=
-github.com/conduitio/conduit-commons v0.13.1/go.mod h1:X83259XSGWUoNPF8t6+RLfC4dls12LoxGdHczx2sMms=
-github.com/conduitio/conduit-connector-sdk v0.18.2 h1:jpgDAktDfYFytxQBsDuAl69VdkczDvJ6LrPslTYu1Qg=
-github.com/conduitio/conduit-connector-sdk v0.18.2/go.mod h1:vmMyVS9ut03g47HXBJotdOTujnYtrgxhqMoA4Fj3YyQ=
+github.com/conduitio/conduit-commons v0.14.0 h1:9k4ltjCtBNMVhuJiHpSrbNrfGfVKaqzi1RcAQ2S96Tk=
+github.com/conduitio/conduit-commons v0.14.0/go.mod h1:jF8iC+LHDVECm/OcymFsuY5cFC3oMNLnpey2sCQ3AI0=
+github.com/conduitio/conduit-connector-sdk v0.18.3 h1:LeaMv11SmbNTfnYcHjXjLpl/fc38qrN7p74E0gr5IBQ=
+github.com/conduitio/conduit-connector-sdk v0.18.3/go.mod h1:KgjSIhrTzHj0GyvoVJSXRB6q9BV9DcVPGf2biLsIQCU=
 github.com/conduitio/yaml/v3 v3.3.0 h1:kbbaOSHcuH39gP4+rgbJGl6DSbLZcJgEaBvkEXJlCsI=
 github.com/conduitio/yaml/v3 v3.3.0/go.mod h1:JNgFMOX1t8W4YJuRZOh6GggVtSMsgP9XgTw+7dIenpc=
 github.com/cpuguy83/go-md2man/v2 v2.0.6/go.mod h1:oOW0eioCTA6cOiMLiUPZOpcVxMig6NIQQ7OS05n1F4g=
